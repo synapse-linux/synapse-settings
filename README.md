@@ -2,6 +2,10 @@
 
 License: MIT. See [`docs/LICENSE-AUTHORITY.md`](docs/LICENSE-AUTHORITY.md) for first-party provenance and separate dependency obligations.
 
+The local Audio/System merge and direct C-to-C fixture gate are documented in
+[`docs/audio-goxlr-native-integration.md`](docs/audio-goxlr-native-integration.md).
+The coordinated candidate is not a release; GoXLR qualification blockers remain.
+
 CLI-first C11 settings backend, a lazy Qt Quick presentation, and a separate C11
 new-stream Audio route broker. Alpha 11 adds a Settings-owned GoXLR popup
 mediation boundary after the qualified Alpha 10 inventory, profile/port, policy
@@ -16,6 +20,45 @@ Synapse-owned controls, explicit host theme tokens and the standalone strict v3
 theme adapter provide the visible product surface. Installation, shell
 replacement, provider or broker activation, live mutation and physical
 qualification remain later deployment gates.
+
+**System-tab source candidate:** Bluetooth, Display and Power saving extend the
+existing shell Settings panel; Audio remains unchanged. See
+[`docs/system-controls.md`](docs/system-controls.md) for implemented controls,
+missing features, the optional add-on build and qualification limits. The
+registry is now v3 (seven sections); its legacy v2 schema remains frozen. Neither
+the new module nor the local helper is promoted to canonical/live installation.
+The dev11 source candidate retains outgoing pairing/PIN and separately confirmed
+connect/disconnect, trust/untrust and adapter power controls in that same tab.
+It adds explicit [device removal](docs/bluetooth-forget.md), with destructive
+confirmation and absence readback, not a guarantee of durable key erasure.
+[Device block/unblock](docs/bluetooth-block.md) now has its own confirmed policy
+transaction; Blocked readback does not certify kernel enforcement or storage.
+[Interruptible discovery](docs/bluetooth-scan.md) adds a caller-scoped Stop button;
+other clients and passive scanning may continue.
+[Radio-block diagnostics and explicit software unblock](docs/bluetooth-rfkill.md)
+use a separate kernel contract, even without BlueZ. Hardware blocks cannot be
+overridden. Checks require an explicit click: even a read may synchronize pending
+kernel policy. Dev8 adds [read-only monitor inventory](docs/display-outputs.md)
+in the existing Display tab: advertised modes, current geometry/scale and unknown
+states remain separate from backlight controls. Monitor configuration changes
+stay disabled: provider semantics and GUI-independent recovery are not qualified.
+No live compositor was contacted. Dev9 adds [power-provider details and explicitly
+confirmed battery-awareness configuration](docs/power-provider.md), reusing the
+running provider without another power-policy daemon. This is not custom AC/battery
+profile switching or idle/suspend management. All remain source candidates.
+Dev10 aggiunge l'[inventario batterie UPower in sola lettura](docs/battery-inventory.md):
+carica, capacità/salute/cicli, potenza/tempi stimati e protezione di ricarica
+informativa, solo su controllo esplicito nel tab Energia. Non modifica soglie,
+non attiva servizi e non sostituisce il popup batteria esistente.
+Dev11 distingue protezione **non supportata** da supporto **non noto**, senza
+presentare soglie0/0 come limiti operativi quando il supporto manca; conserva
+invece gli zeri validi con supporto dichiarato. Solo presentazione e prove offline,
+nessuna installazione o nuova verifica remota.
+See [`docs/bluetooth-controls.md`](docs/bluetooth-controls.md) for
+side effects, software readback and private-provider end-to-end evidence;
+[`docs/bluetooth-pairing.md`](docs/bluetooth-pairing.md) retains the pairing
+agent/secret/dump-protection contract. No automatic trust or rfkill unblock.
+Real BlueZ, agent ownership, hardware, baseline builds and packaging remain gates.
 
 ```bash
 make CORE_ROOT=/path/to/staged-core clean all test-all

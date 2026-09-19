@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "synapse.settings.bluetooth.rfkill.inventory/v1",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema", "available", "reason", "items"],
+  "properties": {
+    "schema": {"const": "synapse.settings.bluetooth.rfkill.inventory/v1"},
+    "available": {"type": "boolean"},
+    "reason": {"enum": ["none", "provider-unavailable", "access-denied", "unsupported-provider", "backend-error", "limit-exceeded", "identity-unavailable", "state-conflict", "no-devices"]},
+    "items": {"type": "array", "maxItems": 32, "items": {"$ref": "#/$defs/item"}}
+  },
+  "allOf": [
+    {"if": {"properties": {"available": {"const": true}}}, "then": {"properties": {"reason": {"const": "none"}, "items": {"minItems": 1}}},
+     "else": {"properties": {"reason": {"not": {"const": "none"}}, "items": {"maxItems": 0}}}}
+  ],
+  "$defs": {
+    "item": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "label", "softBlocked", "hardBlocked", "hardBlockReason", "unblockAvailable", "reason"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 127},
+        "softBlocked": {"type": "boolean"}, "hardBlocked": {"type": "boolean"},
+        "hardBlockReason": {"enum": ["none", "signal", "not-owner", "signal-and-not-owner", "unknown"]},
+        "unblockAvailable": {"type": "boolean"},
+        "reason": {"enum": ["none", "hardware-blocked", "already-unblocked", "not-writable"]}
+      },
+      "allOf": [
+        {"if": {"properties": {"hardBlocked": {"const": true}}},
+         "then": {"properties": {"reason": {"const": "hardware-blocked"}, "hardBlockReason": {"not": {"const": "none"}}, "unblockAvailable": {"const": false}}},
+         "else": {"properties": {"hardBlockReason": {"const": "none"}, "reason": {"not": {"const": "hardware-blocked"}}}}},
+        {"if": {"properties": {"hardBlocked": {"const": false}, "softBlocked": {"const": false}}},
+         "then": {"properties": {"reason": {"const": "already-unblocked"}, "unblockAvailable": {"const": false}}}},
+        {"if": {"properties": {"hardBlocked": {"const": false}, "softBlocked": {"const": true}}},
+         "then": {"properties": {"reason": {"enum": ["none", "not-writable"]}}}},
+        {"if": {"properties": {"unblockAvailable": {"const": true}}},
+         "then": {"properties": {"softBlocked": {"const": true}, "hardBlocked": {"const": false}, "reason": {"const": "none"}}},
+         "else": {"properties": {"reason": {"not": {"const": "none"}}}}}
+      ]
+    }
+  }
+}

@@ -12,7 +12,30 @@ UTF-8 round trip, completion, nesting and key-count boundaries.
 
 | Schema | Purpose |
 |---|---|
-| `synapse.settings.sections/v2` | Lazy Settings section inventory |
+| `synapse.settings.sections/v2` | Retained legacy schema: exactly four registered sections; no longer emitted by this candidate |
+| `synapse.settings.sections/v3` | Seven registered lazy sections; declaration only, not installed-module/provider availability |
+| `synapse.settings.system.inventory/v1` | Bounded Bluetooth/backlight/manual-profile inventory; unchanged in dev11 |
+| `synapse.settings.power.batteries.inventory/v1` | Inventario UPower esplicito in sola lettura: batterie fisiche separate, stime nullable, soglie solo informative; vedi [contratto batterie](battery-inventory.md) |
+| `synapse.settings.power.provider.inventory/v1` | Explicit PPD snapshot, nullable battery-awareness/holds and bounded degradation category; no new policy owner |
+| `synapse.settings.power.battery.plan/v1`, `synapse.settings.power.battery.result/v1` | One confirmed BatteryAware setter on the existing provider; shared driver reinitialization, no automatic retry, readback is not persistence/hardware proof |
+| `synapse.settings.display.outputs.inventory/v1` | Separate explicit read-only compositor snapshot, nullable mode/geometry/scale/VRR; no configuration or apply capability |
+| `synapse.settings.system.plan/v1` | Read-only state-bound operation proposal |
+| `synapse.settings.system.apply/v1` | Attempt and observed result, including uncertainty |
+| `synapse.settings.bluetooth.pair.plan/v1` | Non-mutating device/owner/address-type-bound pairing proposal |
+| `synapse.settings.bluetooth.pair.result/v1` | Pair attempt and observed Paired state; no credential fields |
+| `synapse.settings.bluetooth.prompt/v1` | Prompt metadata only, on the protected SBP1 descriptor |
+| `synapse.settings.bluetooth.control.plan/v1` | Read-only action/device/adapter-state-bound proposal |
+| `synapse.settings.bluetooth.control.result/v1` | One explicit connect/disconnect/trust/untrust/radio attempt and software readback |
+| `synapse.settings.bluetooth.forget.plan/v1` | Read-only destructive removal proposal, bound to the device/controller |
+| `synapse.settings.bluetooth.forget.result/v1` | One RemoveDevice attempt and observed absence; not proof of durable key erasure |
+| `synapse.settings.bluetooth.block.plan/v1` | Read-only device block/unblock proposal; distinct from rfkill/trust/removal |
+| `synapse.settings.bluetooth.block.result/v1` | One Blocked setter and provider readback; not kernel enforcement or persistence proof |
+| `synapse.settings.bluetooth.scan.plan/v1` | Non-mutating caller-scoped discovery proposal |
+| `synapse.settings.bluetooth.scan.result/v1` | Complete/cancelled or uncertain own session; Discovering is global, not RF silence |
+| `synapse.settings.bluetooth.scan.cancel/v1` | Exact bounded canonical JSON record on the owned anonymous descriptor; no credentials |
+| `synapse.settings.bluetooth.rfkill.inventory/v1` | Separate kernel Bluetooth switches; explicit check, distinct soft/hard states and bounded hardware reasons |
+| `synapse.settings.bluetooth.rfkill.plan/v1` | One software-unblock proposal; no write, but opening the kernel interface may synchronize pending policy |
+| `synapse.settings.bluetooth.rfkill.result/v1` | One typed/index-scoped request and fresh kernel-model readback; hardware blocks cannot be overridden |
 | `synapse.settings.audio-inventory/v2` | Bounded outputs, inputs, streams and cards with opaque active-profile tokens |
 | `synapse.settings.audio-profile-port-inventory/v1` | Bounded card-profile and physical endpoint-port choices |
 | `synapse.settings.audio-profile-port-plan/v1` | Read-only one-target profile or port plan |
@@ -32,6 +55,46 @@ UTF-8 round trip, completion, nesting and key-count boundaries.
 | `synapse.settings.audio-goxlr-status/v2` | Read-only redacted GoXLR provider/presence and popup presentation state |
 | `synapse.settings.audio-goxlr-control-plan/v1` | Read-only one-control GoXLR provider-model plan |
 | `synapse.settings.audio-goxlr-control-receipt/v1` | Verified, refused, drifted or compensated GoXLR provider-model result |
+
+The System contracts have their own smaller limits and semantics in
+[system-controls.md](system-controls.md); their schemas are in `system/`.
+The registry moves to v3 because v2 froze the item count and IDs. Its historical
+`available=true` means a declared section implementation, **not** successful
+module loading, service presence, permissions or applied state. Consumers must
+use the typed surface and domain inventory before enabling controls. No Audio
+contract or surface major changes. Bluetooth inventory adds optional `pairable`
+(default false), `controls` (default empty), `trusted` only when known and
+optional `radioState`. Absent experimental BlueZ PowerState is unknown, not
+proof that rfkill is unblocked. Neither pairing nor control-plan/control-apply
+reinterpret the existing scan plan/apply. See [bluetooth-controls.md](bluetooth-controls.md):
+readback is a provider model, not all-services success, physical radio state
+or durable trust storage. A control result with unknown observation uses null.
+Dev4 adds optional `forgettable` (default false) and separate forget-plan/forget-apply
+contracts; control/v1 remains frozen to its six actions. In a forget result,
+observed is device presence, not Connected/Paired/Trusted; null means unverified.
+See [bluetooth-forget.md](bluetooth-forget.md) for destructive effects, absence
+versus storage erasure, and uncertainty after removal/reappearance or timeout.
+Dev5 adds optional `blocked` only when known and `blockControls` (default empty,
+max one block/unblock action consistent with the known state). Block/v1 uses
+observed for the Blocked property; unknown is null. Effects may precede failure;
+see [bluetooth-block.md](bluetooth-block.md). A known blocked device cannot start
+pairing. Control/v1 and forget/v1 remain unchanged.
+Dev6 adds optional `scanAvailable` (default false) and adapter-only `discovering`.
+The frontend uses scan/v1, without changing transaction/v1. Cancellation releases
+only this caller's session; other clients may keep Discovering true. False is not
+proof of release or radio silence. Start/Stop replies and controller identity
+are checked; timeout/error stays uncertain. See [bluetooth-scan.md](bluetooth-scan.md)
+for the exact descriptor JSON record and separate nonsecret Qt runner.
+Dev7 adds independent rfkill inventory/plan/result schemas, not optional fields in
+System inventory/v1. Boolean soft/hard are distinct; unavailable observations
+are null only in transactions, never false. Hardware block reasons remain
+unknown when the extension is absent or unrecognized. Applied requires a full
+write plus fresh same-identity soft=false/hard=false; a positive kernel write
+alone does not prove a successful driver operation. No global unblock, privilege
+elevation or guessed BlueZ adapter mapping. See [bluetooth-rfkill.md](bluetooth-rfkill.md)
+for permissions, read-side kernel synchronization, effects and physical limits.
+PIN/passkey are never JSON fields: the narrowly scoped protected descriptor
+contract, limits and secret handling are in [bluetooth-pairing.md](bluetooth-pairing.md).
 
 The policy receipt distinguishes `policyApplied` from `routingApplied`. Alpha 8
 still sets the former true and the latter false because a policy write never

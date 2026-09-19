@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "synapse.settings.bluetooth.rfkill/v1",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema", "id", "label", "status", "reason", "attempted", "applied", "softBlocked", "hardBlocked", "hardBlockReason"],
+  "properties": {
+    "schema": {"enum": ["synapse.settings.bluetooth.rfkill.plan/v1", "synapse.settings.bluetooth.rfkill.result/v1"]},
+    "id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "label": {"type": "string", "maxLength": 127},
+    "status": {"enum": ["planned", "applied", "unavailable", "conflict", "uncertain"]},
+    "reason": {"enum": ["none", "provider-unavailable", "access-denied", "unsupported-provider", "backend-error", "limit-exceeded", "identity-unavailable", "state-conflict", "hardware-blocked", "already-unblocked", "not-writable", "request-failed", "readback-failed"]},
+    "attempted": {"type": "boolean"}, "applied": {"type": "boolean"},
+    "softBlocked": {"type": ["boolean", "null"]}, "hardBlocked": {"type": ["boolean", "null"]},
+    "hardBlockReason": {"enum": ["none", "signal", "not-owner", "signal-and-not-owner", "unknown"]},
+    "confirmation": {"type": "string", "pattern": "^([0-9a-f]{64})?$"}
+  },
+  "allOf": [
+    {"if": {"properties": {"schema": {"const": "synapse.settings.bluetooth.rfkill.plan/v1"}}},
+     "then": {"required": ["confirmation"], "properties": {"status": {"enum": ["planned", "unavailable"]}, "attempted": {"const": false}, "applied": {"const": false}}},
+     "else": {"not": {"required": ["confirmation"]}, "properties": {"status": {"not": {"const": "planned"}}}}},
+    {"if": {"properties": {"hardBlocked": {"const": null}}},
+     "then": {"properties": {"softBlocked": {"const": null}, "hardBlockReason": {"const": "unknown"}}},
+     "else": {"properties": {"softBlocked": {"type": "boolean"}, "label": {"minLength": 1}}}},
+    {"if": {"properties": {"hardBlocked": {"const": false}}}, "then": {"properties": {"hardBlockReason": {"const": "none"}}}},
+    {"if": {"properties": {"hardBlocked": {"const": true}}}, "then": {"properties": {"hardBlockReason": {"not": {"const": "none"}}}}},
+    {"if": {"properties": {"status": {"const": "planned"}}},
+     "then": {"properties": {"reason": {"const": "none"}, "softBlocked": {"const": true}, "hardBlocked": {"const": false}, "confirmation": {"minLength": 64}}},
+     "else": {"properties": {"confirmation": {"const": ""}}}},
+    {"if": {"properties": {"status": {"const": "applied"}}},
+     "then": {"properties": {"reason": {"const": "none"}, "attempted": {"const": true}, "applied": {"const": true}, "softBlocked": {"const": false}, "hardBlocked": {"const": false}}}},
+    {"if": {"properties": {"status": {"const": "uncertain"}}},
+     "then": {"properties": {"reason": {"enum": ["request-failed", "readback-failed"]}, "attempted": {"const": true}, "applied": {"const": false}, "label": {"minLength": 1}}}},
+    {"if": {"properties": {"status": {"enum": ["unavailable", "conflict"]}}},
+     "then": {"properties": {"reason": {"not": {"enum": ["none", "request-failed", "readback-failed"]}}, "attempted": {"const": false}, "applied": {"const": false}}}},
+    {"if": {"properties": {"status": {"const": "conflict"}}}, "then": {"properties": {"reason": {"const": "state-conflict"}}}}
+  ]
+}

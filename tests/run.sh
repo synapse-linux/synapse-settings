@@ -85,12 +85,15 @@ grep -Fq 'extra-tool 2-1' "$work/layers.txt"
 python - "$work/sections.json" <<'PY'
 import json,sys
 value=json.load(open(sys.argv[1]))
-assert value['schema']=='synapse.settings.sections/v2'
-assert [x['id'] for x in value['sections']]==['layers','audio','input','themes']
+assert value['schema']=='synapse.settings.sections/v3'
+assert [x['id'] for x in value['sections']]==['layers','audio','input','themes','bluetooth','display','power']
 assert all(x['available'] and x['icon'] and x['lazy'] for x in value['sections'])
 PY
 "$binary" sections --format text >"$work/sections.txt"
 grep -Fq $'audio\tAudio\taudio-card\tavailable' "$work/sections.txt"
+grep -Fq $'bluetooth\tBluetooth\tbluetooth-active\tavailable' "$work/sections.txt"
+grep -Fq $'display\tDisplay\tvideo-display\tavailable' "$work/sections.txt"
+grep -Fq $'power\tPower saving\tbattery-good-symbolic\tavailable' "$work/sections.txt"
 [[ $($binary --version) == 'synapse-settings 1.1.0-alpha.1' ]]
 "$binary" --help >"$work/help.txt"
 grep -Fq 'synapse-settings audio policy set-rule' "$work/help.txt"
@@ -1324,7 +1327,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 root=Path(sys.argv[1]);work=Path(sys.argv[2]);policy=Path(sys.argv[3])
 pairs=[
- ('sections-v2.schema.json','sections-final.json'),
+ ('sections-v3.schema.json','sections-final.json'),
  ('audio-inventory-v2.schema.json','audio-inventory.json'),
  ('audio-profile-port-inventory-v1.schema.json','profile-port-inventory.json'),
  ('audio-profile-port-inventory-v1.schema.json','profile-port-invalid-inventory.json'),

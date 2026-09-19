@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema", "id", "requested", "original", "observed", "status", "reason", "attempted", "applied"],
+  "properties": {
+    "schema": {"enum": ["synapse.settings.power.battery.plan/v1", "synapse.settings.power.battery.result/v1"]},
+    "id": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "requested": {"type": "boolean"}, "original": {"type": ["boolean", "null"]}, "observed": {"type": ["boolean", "null"]},
+    "status": {"enum": ["planned", "applied", "unavailable", "conflict", "uncertain"]},
+    "reason": {"enum": ["none", "provider-unavailable", "unsupported-provider", "backend-error", "access-denied", "state-conflict", "state-unavailable", "profile-held", "already-set", "identity-lost", "request-failed", "readback-mismatch"]},
+    "attempted": {"type": "boolean"}, "applied": {"type": "boolean"},
+    "confirmation": {"type": "string", "pattern": "^([a-f0-9]{64})?$"}
+  },
+  "allOf": [
+    {"if": {"properties": {"schema": {"const": "synapse.settings.power.battery.plan/v1"}}}, "then": {"required": ["confirmation"], "properties": {"status": {"enum": ["planned", "unavailable", "conflict"]}, "attempted": {"const": false}, "applied": {"const": false}}}, "else": {"not": {"required": ["confirmation"]}, "properties": {"status": {"enum": ["applied", "unavailable", "conflict", "uncertain"]}}}},
+    {"if": {"properties": {"status": {"const": "planned"}}}, "then": {"properties": {"reason": {"const": "none"}, "original": {"type": "boolean"}, "observed": {"type": "boolean"}, "confirmation": {"minLength": 64}}}, "else": {"properties": {"confirmation": {"const": ""}}}},
+    {"if": {"properties": {"status": {"const": "applied"}}}, "then": {"properties": {"reason": {"const": "none"}, "original": {"type": "boolean"}, "observed": {"type": "boolean"}, "attempted": {"const": true}, "applied": {"const": true}}}, "else": {"properties": {"applied": {"const": false}}}},
+    {"if": {"properties": {"status": {"const": "uncertain"}}}, "then": {"properties": {"attempted": {"const": true}, "original": {"type": "boolean"}, "reason": {"not": {"const": "none"}}}}, "else": {"if": {"properties": {"status": {"const": "applied"}}}, "else": {"properties": {"attempted": {"const": false}}}}},
+    {"if": {"properties": {"status": {"enum": ["unavailable", "conflict"]}}}, "then": {"properties": {"reason": {"not": {"const": "none"}}}}},
+    {"if": {"properties": {"status": {"enum": ["planned", "applied", "uncertain"]}, "requested": {"const": true}}}, "then": {"properties": {"original": {"const": false}}}},
+    {"if": {"properties": {"status": {"enum": ["planned", "applied", "uncertain"]}, "requested": {"const": false}}}, "then": {"properties": {"original": {"const": true}}}},
+    {"if": {"properties": {"status": {"const": "planned"}, "requested": {"const": true}}}, "then": {"properties": {"observed": {"const": false}}}},
+    {"if": {"properties": {"status": {"const": "planned"}, "requested": {"const": false}}}, "then": {"properties": {"observed": {"const": true}}}},
+    {"if": {"properties": {"status": {"const": "applied"}, "requested": {"const": true}}}, "then": {"properties": {"observed": {"const": true}}}},
+    {"if": {"properties": {"status": {"const": "applied"}, "requested": {"const": false}}}, "then": {"properties": {"observed": {"const": false}}}}
+  ]
+}

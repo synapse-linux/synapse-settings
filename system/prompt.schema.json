@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "synapse.settings.bluetooth.prompt/v1",
+  "title": "Protected-channel prompt metadata only; never PIN/passkey",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema", "kind", "entered"],
+  "properties": {
+    "schema": {"const": "synapse.settings.bluetooth.prompt/v1"},
+    "kind": {"enum": ["none", "pin", "passkey", "confirmation", "display-pin", "display-passkey"]},
+    "entered": {"type": "integer", "minimum": 0, "maximum": 6}
+  },
+  "if": {"properties": {"kind": {"not": {"const": "display-passkey"}}}},
+  "then": {"properties": {"entered": {"const": 0}}}
+}
