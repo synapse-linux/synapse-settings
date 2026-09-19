@@ -38,14 +38,33 @@ provider receipt variants; rejection does not authorize a retry.
 
 ## Integration status
 
-Settings' GCC C/broker and GUI regression gates passed in the pinned local SDK.
-System registered 11 headless tests and 13 GUI-enabled tests in this invocation;
-eight optional native provider-to-Qt pipelines were not enabled. The cross-project
-check does not replace those or the GoXLR project's own tests.
+The initial merge passed Settings GCC C/broker/GUI and 11 headless / 13 GUI-
+enabled System tests; its eight optional native pipelines were not enabled.
+That receipt remains historical.
 
-The coordinated source cohort remains on feature branches: GoXLR's captured WIP
-fails its startup-lighting absence and legacy-profile late-substitution tests.
-Its SDK also lacks ripgrep; the negative source-scanning gate now fails closed
-on that missing dependency. Do not promote or deploy this combined cohort until
-those gates are resolved. No target installation, service restart, package
-promotion, signing, push or release is part of this source merge.
+The follow-up `settings-audio-goxlr-closure-20260919T211221Z` renews the GCC
+core/broker/GUI gate with **11/11 headless and 21/21 GUI-enabled System tests**,
+explicitly enabling all eight provider-to-Qt pipelines. All **29 cross-project
+cases** pass again against the corrected GoXLR provider. The host also passes
+with modern and legacy Themes, preserving Audio/System retention.
+
+GoXLR now passes its complete GCC and Clang suites, native sanitizers plus
+startup, analyzer, CLI/GUI reproducibility and bounded baseline-QEMU checks.
+Its post-rename security errors remain uncertain rather than being misreported
+as precommit refusals. The LED fixture now verifies retained recovery evidence
+instead of expecting it to be silently cleared. Two additional endpoint-fixture
+errors (external build path and Mini de-esser canonical value) were corrected;
+no production decoder was relaxed. A new signed, hash-pinned ripgrep SDK layer
+closes the test-tool dependency gap and keeps the missing-scanner refusal.
+
+The qualified SDK image is
+`sha256:bb59b532afec3344efb1b86288cb8a31c654e4fffbb330bf803e4089a0783e92`.
+All executable checks were offline/rootless with read-only inputs and no host
+home, devices, buses or graphical sockets. This follow-up does not renew the
+historical Settings Clang/sanitizer/analyzer/reproducibility receipts.
+
+Observed offline integration blockers are closed. The coordinated source
+cohort remains on feature branches; `develop` is unchanged. Native graphical
+acceptance, hardware, the earlier installer's defects, current owner/preimage
+reconciliation, package pins/signatures and publication remain separate gates.
+No target installation, service restart, promotion, push or release occurred.

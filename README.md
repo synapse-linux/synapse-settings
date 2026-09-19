@@ -4,7 +4,7 @@ License: MIT. See [`docs/LICENSE-AUTHORITY.md`](docs/LICENSE-AUTHORITY.md) for f
 
 The local Audio/System merge and direct C-to-C fixture gate are documented in
 [`docs/audio-goxlr-native-integration.md`](docs/audio-goxlr-native-integration.md).
-The coordinated candidate is not a release; GoXLR qualification blockers remain.
+The observed offline GoXLR blockers are closed; release and deployment remain separate gates.
 
 CLI-first C11 settings backend, a lazy Qt Quick presentation, and a separate C11
 new-stream Audio route broker. Alpha 11 adds a Settings-owned GoXLR popup
