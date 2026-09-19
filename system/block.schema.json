@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "synapse.settings.bluetooth.block/v1",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema", "id", "action", "kind", "label", "status", "reason", "requested", "original", "observed", "connectedDevices", "attempted", "applied"],
+  "properties": {
+    "schema": {"enum": ["synapse.settings.bluetooth.block.plan/v1", "synapse.settings.bluetooth.block.result/v1"]},
+    "id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "action": {"enum": ["block", "unblock"]},
+    "kind": {"enum": ["", "device"]},
+    "label": {"type": "string", "maxLength": 255},
+    "status": {"enum": ["planned", "applied", "unavailable", "conflict", "uncertain"]},
+    "reason": {"enum": ["none", "provider-unavailable", "unsupported-provider", "backend-error", "limit-exceeded", "no-devices", "not-writable", "state-conflict", "request-failed", "readback-failed"]},
+    "requested": {"type": "boolean"}, "original": {"type": "boolean"}, "observed": {"type": ["boolean", "null"]},
+    "connectedDevices": {"type": "integer", "minimum": 0, "maximum": 1},
+    "attempted": {"type": "boolean"}, "applied": {"type": "boolean"},
+    "confirmation": {"type": "string", "pattern": "^(?:[0-9a-f]{64})?$"}
+  },
+  "allOf": [
+    {"if": {"properties": {"schema": {"const": "synapse.settings.bluetooth.block.plan/v1"}}},
+     "then": {"required": ["confirmation"], "properties": {"status": {"enum": ["planned", "unavailable"]}, "attempted": {"const": false}, "applied": {"const": false}}},
+     "else": {"not": {"required": ["confirmation"]}, "properties": {"status": {"enum": ["applied", "unavailable", "conflict", "uncertain"]}}}},
+    {"if": {"properties": {"action": {"const": "block"}}},
+     "then": {"properties": {"requested": {"const": true}}}, "else": {"properties": {"requested": {"const": false}}}},
+    {"if": {"properties": {"status": {"enum": ["planned", "applied"]}}},
+     "then": {"properties": {"reason": {"const": "none"}, "kind": {"const": "device"}, "label": {"minLength": 1}, "observed": {"type": "boolean"}},
+       "allOf": [
+         {"if": {"properties": {"requested": {"const": true}}}, "then": {"properties": {"original": {"const": false}}}, "else": {"properties": {"original": {"const": true}}}}
+       ]},
+     "else": {"properties": {"reason": {"not": {"const": "none"}}, "applied": {"const": false}, "confirmation": {"const": ""}}}},
+    {"if": {"properties": {"status": {"const": "planned"}}},
+     "then": {"properties": {"confirmation": {"pattern": "^[0-9a-f]{64}$"}}, "if": {"properties": {"original": {"const": true}}}, "then": {"properties": {"observed": {"const": true}}}, "else": {"properties": {"observed": {"const": false}}}}},
+    {"if": {"properties": {"status": {"const": "applied"}}},
+     "then": {"properties": {"attempted": {"const": true}, "applied": {"const": true}}, "if": {"properties": {"requested": {"const": true}}}, "then": {"properties": {"observed": {"const": true}}}, "else": {"properties": {"observed": {"const": false}}}}},
+    {"if": {"properties": {"status": {"enum": ["unavailable", "conflict"]}}}, "then": {"properties": {"attempted": {"const": false}}}},
+    {"if": {"properties": {"status": {"const": "uncertain"}}}, "then": {"properties": {"attempted": {"const": true}}}}
+  ]
+}

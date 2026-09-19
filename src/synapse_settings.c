@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 #define _POSIX_C_SOURCE 200809L
 
 #include <synapse/core.h>
@@ -21,7 +21,7 @@
 #include <unistd.h>
 
 #ifndef SYNAPSE_SETTINGS_VERSION
-#define SYNAPSE_SETTINGS_VERSION "0.6.0-alpha.1"
+#define SYNAPSE_SETTINGS_VERSION "1.1.0-alpha.1"
 #endif
 
 typedef struct {
@@ -553,16 +553,47 @@ static void usage(FILE *out) {
     fputs("Usage:\n"
           "  synapse-settings sections [--format text|json]\n"
           "  synapse-settings layers [--format text|json]\n"
+          "  synapse-settings system <bluetooth|display|power> <inventory|plan|apply> ... [--format text|json]\n"
           "  synapse-settings audio inventory [--format text|json]\n"
           "  synapse-settings audio broker-status [--format text|json]\n"
+          "  synapse-settings audio goxlr-status [--format text|json]\n"
+          "  synapse-settings audio plan-goxlr-control --control CONTROL --value 0..255 [--format text|json]\n"
+          "  synapse-settings audio set-goxlr-control --control CONTROL --value 0..255 --original 0..255 --cohort ID --ack synapse-settings/audio-goxlr-popup/v1 [--format text|json]\n"
           "  synapse-settings audio plan-default --direction output|input --device ID [--format text|json]\n"
           "  synapse-settings audio set-default --direction output|input --device ID --ack synapse-settings/audio-default/v1 [--format text|json]\n"
+          "  synapse-settings audio plan-volume --target ID --percent 0..100 [--format text|json]\n"
+          "  synapse-settings audio set-volume --target ID --from-percent 0..999 --percent 0..100 --cohort ID --ack synapse-settings/audio-control/v1 [--format text|json]\n"
+          "  synapse-settings audio plan-mute --target ID --muted true|false [--format text|json]\n"
+          "  synapse-settings audio set-mute --target ID --from-muted true|false --muted true|false --cohort ID --ack synapse-settings/audio-control/v1 [--format text|json]\n"
           "  synapse-settings audio policy show [--format text|json]\n"
           "  synapse-settings audio policy set-rule --match executable|directory --path PATH --direction output|input --device ID --ack synapse-settings/audio-route-policy/v1 [--format text|json]\n"
           "  synapse-settings audio policy set-process-rule --stream ID --device ID --ack synapse-settings/audio-route-policy/v1 [--format text|json]\n"
           "  synapse-settings audio policy remove-rule --rule ID --ack synapse-settings/audio-route-policy/v1 [--format text|json]\n"
           "  synapse-settings audio resolve --path EXECUTABLE --direction output|input [--format text|json]\n"
           "  synapse-settings --version\n", out);
+}
+
+/* Fixed internal C implementation, not GUI executable discovery or a shell command. */
+static int system_controls_command(char **argv) {
+    const char *helper = "/usr/lib/synapse-settings/system-controls";
+    uid_t expected_owner = 0;
+#ifdef SYNAPSE_SYSTEM_DISPATCH_TEST_HELPER
+#ifndef SYNAPSE_SETTINGS_TEST_HOOKS
+#error System dispatch fixture requires the test-only Settings binary
+#endif
+    helper = SYNAPSE_SYSTEM_DISPATCH_TEST_HELPER;
+    expected_owner = getuid();
+#endif
+    struct stat st;
+    if (lstat(helper, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != expected_owner
+        || (st.st_mode & (0022 | S_ISUID | S_ISGID)) != 0 || (st.st_mode & 0111) == 0) {
+        fputs("synapse-settings: system controls unavailable\n", stderr);
+        return 3;
+    }
+    argv[0] = (char *)helper;
+    execv(helper, argv); /* Preserve the caller's PID, process group and parent-death signal. */
+    fputs("synapse-settings: system controls unavailable\n", stderr);
+    return 3;
 }
 
 int main(int argc, char **argv) {
@@ -575,6 +606,7 @@ int main(int argc, char **argv) {
         return argc < 2 ? 2 : 0;
     }
     if (strcmp(argv[1], "audio") == 0) return settings_audio_command(argc - 1, argv + 1);
+    if (strcmp(argv[1], "system") == 0) return system_controls_command(argv + 1);
 
     const char *format = "text";
     for (int i = 2; i < argc; i++) {
@@ -588,8 +620,8 @@ int main(int argc, char **argv) {
     }
     int json = strcmp(format, "json") == 0;
     if (strcmp(argv[1], "sections") == 0) {
-        if (json) puts("{\"schema\":\"synapse.settings.sections/v2\",\"sections\":[{\"id\":\"layers\",\"title\":\"Layers\",\"icon\":\"layers\",\"available\":true,\"lazy\":true},{\"id\":\"audio\",\"title\":\"Audio\",\"icon\":\"audio-card\",\"available\":true,\"lazy\":true},{\"id\":\"input\",\"title\":\"Input\",\"icon\":\"input-keyboard\",\"available\":true,\"lazy\":true},{\"id\":\"themes\",\"title\":\"Template\",\"icon\":\"preferences-desktop-wallpaper\",\"available\":true,\"lazy\":true}]}");
-        else puts("layers\tLayers\tlayers\tavailable\naudio\tAudio\taudio-card\tavailable\ninput\tInput\tinput-keyboard\tavailable\nthemes\tTemplate\tpreferences-desktop-wallpaper\tavailable");
+        if (json) puts("{\"schema\":\"synapse.settings.sections/v3\",\"sections\":[{\"id\":\"layers\",\"title\":\"Layers\",\"icon\":\"layers\",\"available\":true,\"lazy\":true},{\"id\":\"audio\",\"title\":\"Audio\",\"icon\":\"audio-card\",\"available\":true,\"lazy\":true},{\"id\":\"input\",\"title\":\"Input\",\"icon\":\"input-keyboard\",\"available\":true,\"lazy\":true},{\"id\":\"themes\",\"title\":\"Template\",\"icon\":\"preferences-desktop-wallpaper\",\"available\":true,\"lazy\":true},{\"id\":\"bluetooth\",\"title\":\"Bluetooth\",\"icon\":\"bluetooth-active\",\"available\":true,\"lazy\":true},{\"id\":\"display\",\"title\":\"Display\",\"icon\":\"video-display\",\"available\":true,\"lazy\":true},{\"id\":\"power\",\"title\":\"Power saving\",\"icon\":\"battery-good-symbolic\",\"available\":true,\"lazy\":true}]}");
+        else puts("layers\tLayers\tlayers\tavailable\naudio\tAudio\taudio-card\tavailable\ninput\tInput\tinput-keyboard\tavailable\nthemes\tTemplate\tpreferences-desktop-wallpaper\tavailable\nbluetooth\tBluetooth\tbluetooth-active\tavailable\ndisplay\tDisplay\tvideo-display\tavailable\npower\tPower saving\tbattery-good-symbolic\tavailable");
         return 0;
     }
     if (strcmp(argv[1], "layers") != 0) { usage(stderr); return 2; }

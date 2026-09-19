@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "synapse.settings.power.batteries.inventory/v1",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema", "available", "reason", "onBattery", "items"],
+  "properties": {
+    "schema": {"const": "synapse.settings.power.batteries.inventory/v1"},
+    "available": {"type": "boolean"},
+    "reason": {"enum": ["none", "provider-unavailable", "access-denied", "backend-error", "protocol-error", "limit-exceeded", "state-conflict", "timeout"]},
+    "onBattery": {"type": ["boolean", "null"]},
+    "items": {"type": "array", "maxItems": 8, "items": {"$ref": "#/$defs/battery"}}
+  },
+  "allOf": [{"if": {"properties": {"available": {"const": true}}}, "then": {"properties": {"reason": {"const": "none"}}}, "else": {"properties": {"reason": {"not": {"const": "none"}}, "onBattery": {"const": null}, "items": {"maxItems": 0}}}}],
+  "$defs": {
+    "percent": {"type": ["integer", "null"], "minimum": 0, "maximum": 100000},
+    "energy": {"type": ["integer", "null"], "minimum": 0, "maximum": 10000000},
+    "time": {"type": ["integer", "null"], "minimum": 1, "maximum": 31536000},
+    "threshold": {"type": ["integer", "null"], "minimum": 0, "maximum": 100},
+    "battery": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "present", "state", "updatedAt", "percentageMilliPercent", "energyMilliWh", "fullMilliWh", "designMilliWh", "healthMilliPercent", "rateMilliW", "cycles", "timeToEmptySeconds", "timeToFullSeconds", "thresholdSupported", "thresholdEnabled", "thresholdStartPercent", "thresholdEndPercent", "thresholdSettings"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "present": {"type": "boolean"},
+        "state": {"enum": ["unknown", "charging", "discharging", "empty", "fully-charged", "pending-charge", "pending-discharge"]},
+        "updatedAt": {"type": ["integer", "null"], "minimum": 1, "maximum": 253402300799},
+        "percentageMilliPercent": {"$ref": "#/$defs/percent"},
+        "energyMilliWh": {"$ref": "#/$defs/energy"},
+        "fullMilliWh": {"$ref": "#/$defs/energy"}, "designMilliWh": {"$ref": "#/$defs/energy"},
+        "healthMilliPercent": {"$ref": "#/$defs/percent"}, "rateMilliW": {"$ref": "#/$defs/energy"},
+        "cycles": {"type": ["integer", "null"], "minimum": 1, "maximum": 2147483647},
+        "timeToEmptySeconds": {"$ref": "#/$defs/time"}, "timeToFullSeconds": {"$ref": "#/$defs/time"},
+        "thresholdSupported": {"type": ["boolean", "null"]}, "thresholdEnabled": {"type": ["boolean", "null"]},
+        "thresholdStartPercent": {"$ref": "#/$defs/threshold"}, "thresholdEndPercent": {"$ref": "#/$defs/threshold"},
+        "thresholdSettings": {"type": ["integer", "null"], "minimum": 0, "maximum": 7}
+      },
+      "allOf": [
+        {"if": {"properties": {"present": {"const": false}}}, "then": {"properties": {"state": {"const": "unknown"}, "updatedAt": {"const": null}, "percentageMilliPercent": {"const": null}, "energyMilliWh": {"const": null}, "fullMilliWh": {"const": null}, "designMilliWh": {"const": null}, "healthMilliPercent": {"const": null}, "rateMilliW": {"const": null}, "cycles": {"const": null}, "timeToEmptySeconds": {"const": null}, "timeToFullSeconds": {"const": null}, "thresholdSupported": {"const": null}, "thresholdEnabled": {"const": null}, "thresholdStartPercent": {"const": null}, "thresholdEndPercent": {"const": null}, "thresholdSettings": {"const": null}}}},
+        {"if": {"properties": {"state": {"not": {"const": "charging"}}}}, "then": {"properties": {"timeToFullSeconds": {"const": null}}}},
+        {"if": {"properties": {"state": {"not": {"const": "discharging"}}}}, "then": {"properties": {"timeToEmptySeconds": {"const": null}}}},
+        {"if": {"properties": {"state": {"not": {"enum": ["charging", "discharging"]}}}}, "then": {"properties": {"rateMilliW": {"const": null}}}},
+        {"if": {"anyOf": [{"properties": {"fullMilliWh": {"const": null}}}, {"properties": {"designMilliWh": {"const": null}}}]}, "then": {"properties": {"healthMilliPercent": {"const": null}}}}
+      ]
+    }
+  }
+}

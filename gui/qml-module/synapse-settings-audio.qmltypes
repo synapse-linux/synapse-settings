@@ -1,0 +1,165 @@
+import QtQuick.tooling 1.2
+
+// This file describes the plugin-supplied types contained in the library.
+// It is used for QML tooling purposes only. The checked-in description is
+// generated from Synapse.Settings.Audio 1.0 and contains no build paths.
+
+Module {
+    Component {
+        name: "AudioAdapter"
+        prototype: "QObject"
+        exports: ["AudioBackend 1.0"]
+        isCreatable: false
+        isSingleton: true
+        Property { name: "audioBusy"; type: "bool"; isReadonly: true }
+        Property { name: "audioSnapshotReady"; type: "bool"; isReadonly: true }
+        Property { name: "audioAvailable"; type: "bool"; isReadonly: true }
+        Property { name: "audioReason"; type: "string"; isReadonly: true }
+        Property { name: "audioOutputs"; type: "QVariantList"; isReadonly: true }
+        Property { name: "audioInputs"; type: "QVariantList"; isReadonly: true }
+        Property { name: "audioStreams"; type: "QVariantList"; isReadonly: true }
+        Property { name: "audioCards"; type: "QVariantList"; isReadonly: true }
+        Property { name: "audioProfilePortAvailable"; type: "bool"; isReadonly: true }
+        Property { name: "audioProfilePortMutationAvailable"; type: "bool"; isReadonly: true }
+        Property { name: "audioProfilePortReason"; type: "string"; isReadonly: true }
+        Property { name: "audioProfileCards"; type: "QVariantList"; isReadonly: true }
+        Property { name: "audioPortEndpoints"; type: "QVariantList"; isReadonly: true }
+        Property { name: "audioRouteRules"; type: "QVariantList"; isReadonly: true }
+        Property { name: "audioRouteBrokerAvailable"; type: "bool"; isReadonly: true }
+        Property { name: "audioRouteBrokerActive"; type: "bool"; isReadonly: true }
+        Property { name: "audioRouteBrokerReason"; type: "string"; isReadonly: true }
+        Property { name: "audioRouteEnforcementAvailable"; type: "bool"; isReadonly: true }
+        Property { name: "audioGoxlrStatus"; type: "string"; isReadonly: true }
+        Property { name: "audioGoxlrReason"; type: "string"; isReadonly: true }
+        Property { name: "audioGoxlrProviderActive"; type: "bool"; isReadonly: true }
+        Property { name: "audioGoxlrPresenceKnown"; type: "bool"; isReadonly: true }
+        Property { name: "audioGoxlrDevicePresent"; type: "bool"; isReadonly: true }
+        Property { name: "audioGoxlrMutationAvailable"; type: "bool"; isReadonly: true }
+        Property { name: "audioGoxlrTruncated"; type: "bool"; isReadonly: true }
+        Property { name: "audioGoxlrDevices"; type: "QVariantList"; isReadonly: true }
+        Property { name: "audioProcessChoices"; type: "QVariantList"; isReadonly: true }
+        Property { name: "audioProcessChoiceOpen"; type: "bool"; isReadonly: true }
+        Property { name: "audioSelectionConfirmationOpen"; type: "bool"; isReadonly: true }
+        Property { name: "audioSelectionKind"; type: "string"; isReadonly: true }
+        Property { name: "audioSelectionTargetLabel"; type: "string"; isReadonly: true }
+        Property { name: "audioSelectionOriginalLabel"; type: "string"; isReadonly: true }
+        Property { name: "audioSelectionRequestedLabel"; type: "string"; isReadonly: true }
+        Property { name: "audioStatusId"; type: "string"; isReadonly: true }
+        Property { name: "audioErrorId"; type: "string"; isReadonly: true }
+        Signal { name: "audioStateChanged" }
+        Signal { name: "audioModelsChanged" }
+        Signal { name: "audioProcessChoiceChanged" }
+        Signal { name: "audioSelectionChanged" }
+        Signal { name: "audioOperationStateChanged" }
+        Signal { name: "audioProcessChoiceRequested" }
+        Signal { name: "audioSelectionConfirmationRequested" }
+        Signal {
+            name: "audioLoaded"
+            Parameter { name: "success"; type: "bool" }
+        }
+        Signal {
+            name: "audioOperationFinished"
+            Parameter { name: "statusId"; type: "string" }
+        }
+        Method { name: "loadAudio"; type: "bool" }
+        Method {
+            name: "setAudioDefault"
+            type: "bool"
+            Parameter { name: "direction"; type: "string" }
+            Parameter { name: "deviceId"; type: "string" }
+        }
+        Method {
+            name: "moveAudioStream"
+            type: "bool"
+            Parameter { name: "streamId"; type: "string" }
+            Parameter { name: "originalDeviceId"; type: "string" }
+            Parameter { name: "requestedDeviceId"; type: "string" }
+        }
+        Method {
+            name: "setAudioVolume"
+            type: "bool"
+            Parameter { name: "targetId"; type: "string" }
+            Parameter { name: "percent"; type: "int" }
+        }
+        Method {
+            name: "setAudioMuted"
+            type: "bool"
+            Parameter { name: "targetId"; type: "string" }
+            Parameter { name: "muted"; type: "bool" }
+        }
+        Method {
+            name: "setAudioGoxlrFaderVolume"
+            type: "bool"
+            Parameter { name: "faderIndex"; type: "int" }
+            Parameter { name: "value"; type: "int" }
+        }
+        Method {
+            name: "setAudioGoxlrFaderMuted"
+            type: "bool"
+            Parameter { name: "faderIndex"; type: "int" }
+            Parameter { name: "muted"; type: "bool" }
+        }
+        Method {
+            name: "setAudioGoxlrCoughMuted"
+            type: "bool"
+            Parameter { name: "muted"; type: "bool" }
+        }
+        Method {
+            name: "setAudioGoxlrHeadphonesVolume"
+            type: "bool"
+            Parameter { name: "value"; type: "int" }
+        }
+        Method {
+            name: "setAudioGoxlrLineOutVolume"
+            type: "bool"
+            Parameter { name: "value"; type: "int" }
+        }
+        Method { name: "openGoxlrMixer"; type: "bool" }
+        Method { name: "deactivateAudio" }
+        Method {
+            name: "planAudioProfile"
+            type: "bool"
+            Parameter { name: "cardId"; type: "string" }
+            Parameter { name: "profileId"; type: "string" }
+        }
+        Method {
+            name: "planAudioPort"
+            type: "bool"
+            Parameter { name: "direction"; type: "string" }
+            Parameter { name: "deviceId"; type: "string" }
+            Parameter { name: "portId"; type: "string" }
+        }
+        Method { name: "confirmAudioSelection"; type: "bool" }
+        Method { name: "cancelAudioSelection" }
+        Method {
+            name: "chooseAudioProcessRule"
+            type: "bool"
+            Parameter { name: "direction"; type: "string" }
+            Parameter { name: "deviceId"; type: "string" }
+        }
+        Method {
+            name: "confirmAudioProcessRule"
+            type: "bool"
+            Parameter { name: "streamId"; type: "string" }
+        }
+        Method { name: "cancelAudioProcessRule" }
+        Method {
+            name: "chooseAudioExecutableRule"
+            type: "bool"
+            Parameter { name: "direction"; type: "string" }
+            Parameter { name: "deviceId"; type: "string" }
+        }
+        Method {
+            name: "chooseAudioDirectoryRule"
+            type: "bool"
+            Parameter { name: "direction"; type: "string" }
+            Parameter { name: "deviceId"; type: "string" }
+        }
+        Method {
+            name: "removeAudioRouteRule"
+            type: "bool"
+            Parameter { name: "ruleId"; type: "string" }
+        }
+        Method { name: "clearAudioMessage" }
+    }
+}
