@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://synapse-linux.org/schemas/settings/network-v1.schema.json",
+  "title": "Synapse Settings Network Contract (synapse.settings.network/v1)",
+  "description": "Locale-neutral machine contract for headless C11 NetworkManager control over sd-bus, retiring GTK nm-connection-editor.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "operation",
+    "status",
+    "manager",
+    "devices",
+    "wifiNetworks",
+    "profiles"
+  ],
+  "properties": {
+    "schema": { "const": "synapse.settings.network/v1" },
+    "operation": { "enum": ["status", "scan", "plan", "apply"] },
+    "status": { "enum": ["ok", "planned", "applied", "unavailable", "rejected"] },
+    "manager": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "available",
+        "version",
+        "state",
+        "connectivity",
+        "wirelessEnabled",
+        "wirelessHardwareEnabled"
+      ],
+      "properties": {
+        "available": { "type": "boolean" },
+        "version": { "type": ["string", "null"], "maxLength": 64 },
+        "state": {
+          "enum": [
+            "disconnected",
+            "connecting",
+            "connected-local",
+            "connected-site",
+            "connected-global",
+            "asleep",
+            "unknown"
+          ]
+        },
+        "connectivity": {
+          "enum": ["none", "portal", "limited", "full", "unknown"]
+        },
+        "wirelessEnabled": { "type": "boolean" },
+        "wirelessHardwareEnabled": { "type": "boolean" }
+      }
+    },
+    "devices": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "interface", "kind", "state", "activeConnectionId", "ipv4"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^dev-[0-9a-f]{12}$" },
+          "interface": { "type": "string", "minLength": 1, "maxLength": 32 },
+          "kind": { "enum": ["wifi", "ethernet", "vpn", "bridge", "loopback", "other"] },
+          "state": {
+            "enum": ["activated", "connecting", "disconnected", "unavailable", "unmanaged", "other"]
+          },
+          "activeConnectionId": { "type": ["string", "null"] },
+          "ipv4": { "type": ["string", "null"], "maxLength": 64 }
+        }
+      }
+    },
+    "wifiNetworks": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "ssid", "strength", "secured", "active", "deviceId"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^ap-[0-9a-f]{12}$" },
+          "ssid": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "strength": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "secured": { "type": "boolean" },
+          "active": { "type": "boolean" },
+          "deviceId": { "type": "string", "pattern": "^dev-[0-9a-f]{12}$" }
+        }
+      }
+    },
+    "profiles": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "uuid", "name", "kind", "active", "autoconnect"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^conn-[0-9a-f]{12}$" },
+          "uuid": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "kind": { "enum": ["wifi", "ethernet", "vpn", "wireguard", "other"] },
+          "active": { "type": "boolean" },
+          "autoconnect": { "type": "boolean" }
+        }
+      }
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dryRun", "action", "targetId", "valueBool", "requiresSecret", "planSha256"],
+      "properties": {
+        "dryRun": { "type": "boolean" },
+        "action": {
+          "enum": [
+            "wifi-toggle",
+            "connect-profile",
+            "disconnect-device",
+            "connect-wifi",
+            "forget-profile",
+            "set-autoconnect"
+          ]
+        },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "valueBool": { "type": ["boolean", "null"] },
+        "requiresSecret": { "type": "boolean" },
+        "planSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "diagnostic": { "type": "string", "maxLength": 512 }
+  }
+}

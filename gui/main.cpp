@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 #include "audio_adapter.h"
+#include "desktop_adapter.h"
 #include "localization.h"
+#include "network_adapter.h"
+#include "scheduler_adapter.h"
+#include "session_network_adapter.h"
 #include "theme.h"
 
 #include <QApplication>
@@ -230,6 +234,10 @@ int main(int argc, char **argv) {
   (void)theme.reload();
 
   AudioAdapter adapter(discoverBackend());
+  SynapseNetworkAdapter networkAdapter;
+  SynapseSessionNetworkAdapter sessionNetworkAdapter;
+  SynapseSchedulerAdapter schedulerAdapter;
+  SynapseDesktopAdapter desktopAdapter;
   QQmlApplicationEngine engine;
   QObject::connect(&engine, &QQmlApplicationEngine::warnings, &application,
                    [](const QList<QQmlError> &warnings) {
@@ -239,7 +247,11 @@ int main(int argc, char **argv) {
                    });
   engine.setInitialProperties(
       {{QStringLiteral("backend"), QVariant::fromValue(&adapter)},
-       {QStringLiteral("theme"), QVariant::fromValue(&theme)}});
+       {QStringLiteral("theme"), QVariant::fromValue(&theme)},
+       {QStringLiteral("networkAdapter"), QVariant::fromValue(&networkAdapter)},
+       {QStringLiteral("sessionNetworkAdapter"), QVariant::fromValue(&sessionNetworkAdapter)},
+       {QStringLiteral("schedulerAdapter"), QVariant::fromValue(&schedulerAdapter)},
+       {QStringLiteral("desktopAdapter"), QVariant::fromValue(&desktopAdapter)}});
   if (!QFile::exists(QStringLiteral(":/qml/Main.qml"))) {
     qCritical("synapse-settings-gui: embedded QML unavailable");
     return 3;

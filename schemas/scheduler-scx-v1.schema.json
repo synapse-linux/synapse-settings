@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://synapse-linux.org/schemas/settings/scheduler-scx-v1.schema.json",
+  "title": "Synapse Settings sched_ext Scheduler Contract (synapse.scheduler.scx/v1)",
+  "description": "Locale-neutral machine contract mediated by synapse-settings scheduler commands over /usr/bin/synapse-scheduler.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "operation",
+    "status",
+    "kernel",
+    "schedExt"
+  ],
+  "properties": {
+    "schema": {
+      "const": "synapse.scheduler.scx/v1"
+    },
+    "operation": {
+      "enum": ["status", "plan", "apply"]
+    },
+    "status": {
+      "enum": ["ok", "planned", "applied", "unsupported", "unavailable", "rejected"]
+    },
+    "kernel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["release", "architecture"],
+      "properties": {
+        "release": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "architecture": { "enum": ["x86_64", "aarch64"] },
+        "layerId": {
+          "type": ["string", "null"],
+          "pattern": "^kernel\\.[a-z0-9]+(?:[.-][a-z0-9]+)*$"
+        },
+        "variant": { "type": ["string", "null"], "maxLength": 64 }
+      }
+    },
+    "schedExt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "supported",
+        "state",
+        "ops",
+        "scxLoaderAvailable",
+        "activePreset",
+        "availableSchedulers"
+      ],
+      "properties": {
+        "supported": { "type": "boolean" },
+        "state": { "enum": ["enabled", "disabled", "unsupported"] },
+        "ops": { "type": ["string", "null"], "pattern": "^[a-zA-Z0-9_.-]{1,64}$" },
+        "scxLoaderAvailable": { "type": "boolean" },
+        "activePreset": {
+          "enum": [
+            "default-kernel",
+            "desktop-interactive",
+            "low-power-mobile",
+            "local-ai-unified",
+            "custom",
+            "unknown"
+          ]
+        },
+        "availableSchedulers": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^scx_[a-z0-9_]{1,40}$" }
+        }
+      }
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dryRun", "preset", "targetScheduler", "mode", "planSha256"],
+      "properties": {
+        "dryRun": { "type": "boolean" },
+        "preset": {
+          "enum": [
+            "default-kernel",
+            "desktop-interactive",
+            "low-power-mobile",
+            "local-ai-unified"
+          ]
+        },
+        "targetScheduler": {
+          "type": ["string", "null"],
+          "pattern": "^scx_[a-z0-9_]{1,40}$"
+        },
+        "mode": {
+          "enum": ["auto", "gaming", "lowlatency", "powersave", "server", "disabled"]
+        },
+        "planSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "diagnostic": { "type": "string", "maxLength": 512 }
+  }
+}

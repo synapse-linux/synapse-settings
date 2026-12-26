@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://synapse-linux.org/schemas/settings/desktop-v1.schema.json",
+  "title": "Synapse Settings Desktop Preferences & System Info Contract (S2-S4)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "operation", "status", "input", "localeTime", "workflow", "appearance", "about"],
+  "properties": {
+    "schema": { "const": "synapse.settings.desktop/v1" },
+    "operation": { "enum": ["status", "plan", "apply"] },
+    "status": { "enum": ["ok", "planned", "applied", "rejected"] },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["keyboardLayout", "repeatDelayMs", "repeatRate", "touchpadTapToClick", "touchpadNaturalScroll"],
+      "properties": {
+        "keyboardLayout": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "repeatDelayMs": { "type": "integer", "minimum": 100, "maximum": 2000 },
+        "repeatRate": { "type": "integer", "minimum": 5, "maximum": 100 },
+        "touchpadTapToClick": { "type": "boolean" },
+        "touchpadNaturalScroll": { "type": "boolean" }
+      }
+    },
+    "localeTime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["locale", "pinnedLocaleCount", "timezone", "ntpEnabled"],
+      "properties": {
+        "locale": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "pinnedLocaleCount": { "const": 64 },
+        "timezone": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "ntpEnabled": { "type": "boolean" }
+      }
+    },
+    "workflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["doNotDisturb", "soundsEnabled", "osdEnabled", "defaultBrowser", "defaultTerminal", "defaultFiles"],
+      "properties": {
+        "doNotDisturb": { "type": "boolean" },
+        "soundsEnabled": { "type": "boolean" },
+        "osdEnabled": { "type": "boolean" },
+        "defaultBrowser": { "type": "string", "maxLength": 64 },
+        "defaultTerminal": { "type": "string", "maxLength": 64 },
+        "defaultFiles": { "type": "string", "maxLength": 64 }
+      }
+    },
+    "appearance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fontPolicy", "animationsEnabled"],
+      "properties": {
+        "fontPolicy": { "type": "string", "maxLength": 64 },
+        "animationsEnabled": { "type": "boolean" }
+      }
+    },
+    "about": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hostname", "osPrettyName", "kernelRelease", "arch", "settingsVersion"],
+      "properties": {
+        "hostname": { "type": "string", "maxLength": 128 },
+        "osPrettyName": { "type": "string", "maxLength": 128 },
+        "kernelRelease": { "type": "string", "maxLength": 128 },
+        "arch": { "type": "string", "maxLength": 32 },
+        "settingsVersion": { "type": "string", "maxLength": 64 }
+      }
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "value", "planSha256"],
+      "properties": {
+        "key": { "type": "string", "maxLength": 48 },
+        "value": { "type": "string", "maxLength": 64 },
+        "planSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "diagnostic": { "type": "string", "maxLength": 256 }
+  }
+}

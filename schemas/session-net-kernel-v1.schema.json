@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://synapse-linux.org/schemas/synapse.settings.session-net-kernel.v1.json",
+  "title": "Synapse Settings Per-Session Kernel Network Enforcement Helper Contract v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "operation",
+    "status",
+    "profileId",
+    "profileKind",
+    "tableId",
+    "fwmark",
+    "priority",
+    "nftTable",
+    "touchesGlobalMainTable",
+    "capNetAdminPresent",
+    "planSha256",
+    "operations"
+  ],
+  "properties": {
+    "schema": { "const": "synapse.settings.session-net-kernel/v1" },
+    "operation": {
+      "type": "string",
+      "enum": ["plan", "apply", "teardown"]
+    },
+    "status": {
+      "type": "string",
+      "enum": ["planned", "dry-run", "applied", "torn-down", "rejected", "error"]
+    },
+    "reason": { "type": "string", "maxLength": 96 },
+    "profileId": { "type": "string", "maxLength": 64 },
+    "profileKind": { "type": "string", "enum": ["vpn", "thunderbolt", "tor"] },
+    "cgroupPath": { "type": "string", "maxLength": 128 },
+    "tableId": { "type": "integer", "minimum": 52000, "maximum": 52999 },
+    "fwmark": { "type": "string", "pattern": "^0x[0-9a-f]{4}$" },
+    "priority": { "type": "integer", "minimum": 20000, "maximum": 29999 },
+    "nftTable": { "type": "string", "maxLength": 64 },
+    "touchesGlobalMainTable": { "const": false },
+    "capNetAdminPresent": { "type": "boolean" },
+    "dryRun": { "type": "boolean" },
+    "planSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "nftRuleset": { "type": "string", "maxLength": 4096 },
+    "operations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["step", "tool", "status", "argv"],
+        "properties": {
+          "step": { "type": "string", "maxLength": 64 },
+          "tool": { "type": "string", "enum": ["ip", "nft"] },
+          "status": {
+            "type": "string",
+            "enum": ["planned", "dry-run", "applied", "failed"]
+          },
+          "argv": {
+            "type": "array",
+            "items": { "type": "string", "maxLength": 128 }
+          }
+        }
+      }
+    }
+  }
+}

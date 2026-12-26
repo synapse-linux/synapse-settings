@@ -569,6 +569,13 @@ static void usage(FILE *out) {
           "  synapse-settings audio policy set-process-rule --stream ID --device ID --ack synapse-settings/audio-route-policy/v1 [--format text|json]\n"
           "  synapse-settings audio policy remove-rule --rule ID --ack synapse-settings/audio-route-policy/v1 [--format text|json]\n"
           "  synapse-settings audio resolve --path EXECUTABLE --direction output|input [--format text|json]\n"
+          "  synapse-settings scheduler status [--format text|json]\n"
+          "  synapse-settings scheduler plan --preset PRESET [--format text|json]\n"
+          "  synapse-settings scheduler apply --preset PRESET --confirm PLAN_SHA256 --ack synapse-settings/scheduler-scx/v1 [--format text|json]\n"
+          "  synapse-settings network status [--format text|json]\n"
+          "  synapse-settings network scan --device DEV_ID [--format text|json]\n"
+          "  synapse-settings network plan --action ACTION --target ID [--value true|false] [--format text|json]\n"
+          "  synapse-settings network apply --action ACTION --target ID [--value true|false] [--secret-stdin] --confirm PLAN_SHA256 --ack synapse-settings/network/v1 [--format text|json]\n"
           "  synapse-settings --version\n", out);
 }
 
@@ -582,6 +589,9 @@ int main(int argc, char **argv) {
         return argc < 2 ? 2 : 0;
     }
     if (strcmp(argv[1], "audio") == 0) return settings_audio_command(argc - 1, argv + 1);
+    if (strcmp(argv[1], "scheduler") == 0) return settings_scheduler_command(argc - 1, argv + 1);
+    if (strcmp(argv[1], "network") == 0) return settings_network_command(argc - 1, argv + 1);
+    if (strcmp(argv[1], "desktop") == 0) return settings_desktop_command(argc - 1, argv + 1);
 
     const char *format = "text";
     for (int i = 2; i < argc; i++) {

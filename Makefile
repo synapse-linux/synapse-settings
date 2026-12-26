@@ -40,6 +40,10 @@ TEST_ENV := LD_LIBRARY_PATH=$(CORE_ROOT)$(LIBDIR)
 endif
 JSON_C_CFLAGS := $(shell $(PKG_CONFIG) --cflags json-c)
 JSON_C_LIBS := $(shell $(PKG_CONFIG) --libs json-c)
+SYSTEMD_CFLAGS := $(shell $(PKG_CONFIG) --cflags libsystemd)
+SYSTEMD_LIBS := $(shell $(PKG_CONFIG) --libs libsystemd)
+CRYPTO_CFLAGS := $(shell $(PKG_CONFIG) --cflags libcrypto)
+CRYPTO_LIBS := $(shell $(PKG_CONFIG) --libs libcrypto)
 
 BUILD_GUI ?= auto
 QMAKE6 ?= qmake6
@@ -81,11 +85,13 @@ AUDIO_UNITS_EXPECTED ?=
 ISA_NOTE_SOURCE := src/x86_64_baseline_note.c
 ISA_NOTE_SCRIPT := src/x86_64_baseline_note.ld
 ISA_NOTE_LDFLAGS := -Wl,-T,$(abspath $(ISA_NOTE_SCRIPT))
-SOURCES := src/synapse_settings.c $(AUDIO_SOURCES) \
+SOURCES := src/synapse_settings.c src/scheduler.c src/network.c src/session_network.c src/desktop.c $(AUDIO_SOURCES) \
 	$(SETTINGS_AUDIO_SOURCES) $(ISA_NOTE_SOURCE)
 BROKER_SOURCES := src/audio_broker.c $(AUDIO_SOURCES) $(ISA_NOTE_SOURCE)
 BINARY := $(BUILD_DIR)/synapse-settings
 TEST_BINARY := $(BUILD_DIR)/synapse-settings-test
+SNET_HELPER_BINARY := $(BUILD_DIR)/synapse-session-net-helper
+SNET_HELPER_TEST_BINARY := $(BUILD_DIR)/synapse-session-net-helper-test
 BROKER_BINARY := $(BUILD_DIR)/synapse-audio-route-broker
 BROKER_TEST_BINARY := $(BUILD_DIR)/synapse-audio-route-broker-test
 GUI_BINARY := $(BUILD_DIR)/synapse-settings-gui
@@ -93,12 +99,18 @@ GUI_FIXTURE_BINARY := $(BUILD_DIR)/synapse-settings-gui-test
 GUI_AUDIO_BOUNDARY_SOURCES := gui/audio_contracts.cpp gui/audio_command.cpp
 GUI_AUDIO_BOUNDARY_HEADERS := gui/audio_contracts_p.h gui/audio_command_p.h
 GUI_SOURCES := gui/main.cpp gui/audio_adapter.cpp gui/localization.cpp $(GUI_AUDIO_BOUNDARY_SOURCES) \
-	gui/theme.cpp
-GUI_HEADERS := gui/audio_adapter.h gui/localization.h gui/theme.h $(GUI_AUDIO_BOUNDARY_HEADERS)
+	gui/theme.cpp gui/network_adapter.cpp gui/session_network_adapter.cpp \
+	gui/scheduler_adapter.cpp gui/desktop_adapter.cpp
+GUI_HEADERS := gui/audio_adapter.h gui/localization.h gui/theme.h $(GUI_AUDIO_BOUNDARY_HEADERS) \
+	gui/network_adapter.h gui/session_network_adapter.h gui/scheduler_adapter.h gui/desktop_adapter.h
 GUI_ISA_NOTE_OBJECT := $(BUILD_DIR)/x86_64_baseline_note.o
 GUI_PLUGIN_COMMON_MOC := $(BUILD_DIR)/moc_audio_adapter.cpp \
 	$(BUILD_DIR)/moc_localization.cpp
-GUI_MOC := $(GUI_PLUGIN_COMMON_MOC) $(BUILD_DIR)/moc_theme.cpp
+GUI_MOC := $(GUI_PLUGIN_COMMON_MOC) $(BUILD_DIR)/moc_theme.cpp \
+	$(BUILD_DIR)/moc_network_adapter.cpp $(BUILD_DIR)/moc_session_network_adapter.cpp \
+	$(BUILD_DIR)/moc_scheduler_adapter.cpp $(BUILD_DIR)/moc_desktop_adapter.cpp
+GUI_EXTRA_SECTION_QML := gui/qml/NetworkSettingsSection.qml gui/qml/SessionNetworkSection.qml \
+	gui/qml/SchedulerSettingsSection.qml gui/qml/DesktopSettingsSection.qml
 GUI_QML := gui/qml/Main.qml gui/qml/AudioSettings.qml \
 	gui/qml/AudioSettingsSection.qml gui/qml/AudioDeviceDetail.qml \
 	gui/qml/AudioDeviceList.qml gui/qml/AudioApplicationMixer.qml \
@@ -107,8 +119,8 @@ GUI_QML := gui/qml/Main.qml gui/qml/AudioSettings.qml \
 	gui/qml/AudioPopupHost.qml gui/qml/AudioButton.qml \
 	gui/qml/AudioCard.qml gui/qml/AudioComboBox.qml \
 	gui/qml/AudioSectionHeading.qml gui/qml/AudioSlider.qml \
-	gui/qml/AudioDialog.qml gui/qml/AudioSpinBox.qml
-GUI_MODULE_QML := $(filter-out gui/qml/Main.qml,$(GUI_QML))
+	gui/qml/AudioDialog.qml gui/qml/AudioSpinBox.qml $(GUI_EXTRA_SECTION_QML)
+GUI_MODULE_QML := $(filter-out gui/qml/Main.qml $(GUI_EXTRA_SECTION_QML),$(GUI_QML))
 GUI_LOCALES := ar as ast az az_AZ be bg bn ca ca@valencia cs_CZ da de el \
 	en_US en_GB eo es es_AR es_MX et eu fa fi_FI fr fur gl he hi hr hu \
 	ia id is it_IT ja ka ko lt ml mr nb nl oc pl pt_BR pt_PT ro ru si sk \
@@ -142,12 +154,22 @@ GUI_TEST_MOC := $(BUILD_DIR)/test_audio_adapter.moc
 GUI_TEST_BINARY := $(BUILD_DIR)/test-audio-adapter
 THEME_TEST_MOC := $(BUILD_DIR)/test_theme.moc
 THEME_TEST_BINARY := $(BUILD_DIR)/test-settings-theme
-ALL_TARGETS := $(BINARY) $(BROKER_BINARY)
+SCHED_ADAPTER_MOC := $(BUILD_DIR)/moc_scheduler_adapter.cpp
+SCHED_TEST_MOC := $(BUILD_DIR)/test_scheduler_adapter.moc
+SCHED_TEST_BINARY := $(BUILD_DIR)/test-scheduler-adapter
+SCHEDULER_TEST_BIN ?= ../synapse-os-kernel-scheduler-layers/.work/scheduler-build/synapse-scheduler-test
+NET_ADAPTER_MOC := $(BUILD_DIR)/moc_network_adapter.cpp
+NET_TEST_MOC := $(BUILD_DIR)/test_network_adapter.moc
+NET_TEST_BINARY := $(BUILD_DIR)/test-network-adapter
+SNET_ADAPTER_MOC := $(BUILD_DIR)/moc_session_network_adapter.cpp
+SNET_TEST_MOC := $(BUILD_DIR)/test_session_network_adapter.moc
+SNET_TEST_BINARY := $(BUILD_DIR)/test-session-network-adapter
+ALL_TARGETS := $(BINARY) $(BROKER_BINARY) $(SNET_HELPER_BINARY)
 ifeq ($(GUI_ENABLED),1)
 ALL_TARGETS += $(GUI_BINARY) $(GUI_PLUGIN)
 endif
 
-.PHONY: all cli broker gui qml-plugin qml-module clean test test-audio-units test-gui test-install test-all install license-check
+.PHONY: all cli broker gui qml-plugin qml-module clean test test-audio-units test-scheduler test-network test-session-network test-session-net-helper test-desktop test-gui test-install test-all install license-check
 all: $(ALL_TARGETS)
 cli: $(BINARY)
 broker: $(BROKER_BINARY)
@@ -185,17 +207,17 @@ $(BINARY): $(SOURCES) $(AUDIO_INTERNALS) src/settings_internal.h \
 		$(ISA_NOTE_SCRIPT) | $(BUILD_DIR)
 	$(CC) $(BASE_CPPFLAGS) $(SETTINGS_AUDIO_CPPFLAGS) $(CPPFLAGS) \
 		$(BASE_CFLAGS) $(CFLAGS) $(REPRO_FLAGS) $(CORE_CFLAGS) \
-		$(JSON_C_CFLAGS) -o "$@" $(SOURCES) $(BASE_LDFLAGS) \
-		$(ISA_NOTE_LDFLAGS) $(LDFLAGS) $(CORE_LIBS) $(JSON_C_LIBS) \
+		$(JSON_C_CFLAGS) $(SYSTEMD_CFLAGS) $(CRYPTO_CFLAGS) -o "$@" $(SOURCES) $(BASE_LDFLAGS) \
+		$(ISA_NOTE_LDFLAGS) $(LDFLAGS) $(CORE_LIBS) $(JSON_C_LIBS) $(SYSTEMD_LIBS) $(CRYPTO_LIBS) \
 		$(LDLIBS)
 
 $(TEST_BINARY): $(SOURCES) $(AUDIO_INTERNALS) src/settings_internal.h \
 		$(ISA_NOTE_SCRIPT) | $(BUILD_DIR)
 	$(CC) $(BASE_CPPFLAGS) $(SETTINGS_AUDIO_CPPFLAGS) $(CPPFLAGS) \
 		-DSYNAPSE_SETTINGS_TEST_HOOKS=1 $(BASE_CFLAGS) $(CFLAGS) \
-		$(REPRO_FLAGS) $(CORE_CFLAGS) $(JSON_C_CFLAGS) -o "$@" \
+		$(REPRO_FLAGS) $(CORE_CFLAGS) $(JSON_C_CFLAGS) $(SYSTEMD_CFLAGS) $(CRYPTO_CFLAGS) -o "$@" \
 		$(SOURCES) $(BASE_LDFLAGS) $(ISA_NOTE_LDFLAGS) $(LDFLAGS) \
-		$(CORE_LIBS) $(JSON_C_LIBS) $(LDLIBS)
+		$(CORE_LIBS) $(JSON_C_LIBS) $(SYSTEMD_LIBS) $(CRYPTO_LIBS) $(LDLIBS)
 
 $(BROKER_BINARY): $(BROKER_SOURCES) $(AUDIO_INTERNALS) \
 		src/settings_internal.h $(ISA_NOTE_SCRIPT) | $(BUILD_DIR)
@@ -220,6 +242,9 @@ $(BUILD_DIR)/moc_localization.cpp: gui/localization.h | $(BUILD_DIR)
 
 $(BUILD_DIR)/moc_theme.cpp: gui/theme.h | $(BUILD_DIR)
 	"$(MOC6)" -f theme.h -o "$@" "$<"
+
+$(BUILD_DIR)/moc_desktop_adapter.cpp: gui/desktop_adapter.h | $(BUILD_DIR)
+	"$(MOC6)" -f desktop_adapter.h -o "$@" "$<"
 
 $(GUI_PLUGIN_MOC): gui/audio_qml_plugin.h | $(BUILD_DIR)
 	"$(MOC6)" -f audio_qml_plugin.h -o "$@" "$<"
@@ -252,6 +277,10 @@ $(GUI_QRC_FILE): $(GUI_QML) $(GUI_QM) Makefile | $(BUILD_DIR)
 		'<file alias="qml/AudioSlider.qml">$(abspath gui/qml/AudioSlider.qml)</file>' \
 		'<file alias="qml/AudioDialog.qml">$(abspath gui/qml/AudioDialog.qml)</file>' \
 		'<file alias="qml/AudioSpinBox.qml">$(abspath gui/qml/AudioSpinBox.qml)</file>' \
+		'<file alias="qml/NetworkSettingsSection.qml">$(abspath gui/qml/NetworkSettingsSection.qml)</file>' \
+		'<file alias="qml/SessionNetworkSection.qml">$(abspath gui/qml/SessionNetworkSection.qml)</file>' \
+		'<file alias="qml/SchedulerSettingsSection.qml">$(abspath gui/qml/SchedulerSettingsSection.qml)</file>' \
+		'<file alias="qml/DesktopSettingsSection.qml">$(abspath gui/qml/DesktopSettingsSection.qml)</file>' \
 		>"$@"
 	for locale in $(GUI_LOCALES); do \
 		printf '%s\n' "<file alias=\"i18n/synapse-settings_$${locale}.qm\">$(abspath $(BUILD_DIR))/i18n/synapse-settings_$${locale}.qm</file>"; \
@@ -335,6 +364,105 @@ $(GUI_TEST_MOC): tests/test_audio_adapter.cpp | $(BUILD_DIR)
 
 $(THEME_TEST_MOC): tests/test_theme.cpp | $(BUILD_DIR)
 	"$(MOC6)" -o "$@" "$<"
+
+$(SCHED_ADAPTER_MOC): gui/scheduler_adapter.h | $(BUILD_DIR)
+	"$(MOC6)" -f scheduler_adapter.h -o "$@" "$<"
+
+$(SCHED_TEST_MOC): tests/test_scheduler_adapter.cpp | $(BUILD_DIR)
+	"$(MOC6)" -o "$@" "$<"
+
+$(SCHED_TEST_BINARY): tests/test_scheduler_adapter.cpp gui/scheduler_adapter.cpp \
+		gui/scheduler_adapter.h $(SCHED_ADAPTER_MOC) $(SCHED_TEST_MOC) $(TEST_BINARY) | $(BUILD_DIR)
+	$(CXX) $(BASE_CPPFLAGS) $(CPPFLAGS) -DSYNAPSE_SETTINGS_GUI_TEST_HOOKS=1 \
+		$(BASE_CXXFLAGS) $(CXXFLAGS) $(REPRO_FLAGS) $(GUI_CXX_COMPAT) \
+		$(GUI_TEST_COMPAT) -Igui -I$(BUILD_DIR) \
+		$$( $(PKG_CONFIG) --cflags $(GUI_TEST_PACKAGES) ) -o "$@" \
+		tests/test_scheduler_adapter.cpp gui/scheduler_adapter.cpp $(SCHED_ADAPTER_MOC) \
+		$(BASE_LDFLAGS) $(LDFLAGS) \
+		$$( $(PKG_CONFIG) --libs $(GUI_TEST_PACKAGES) ) $(LDLIBS)
+
+test-scheduler: $(TEST_BINARY) $(SCHED_TEST_BINARY)
+	$(TEST_ENV) python3 -B tests/scheduler-run.py \
+		--settings-bin "$(abspath $(TEST_BINARY))" \
+		--scheduler-bin "$(abspath $(SCHEDULER_TEST_BIN))" -v
+	TEST_SETTINGS_BIN="$(abspath $(TEST_BINARY))" \
+		TEST_SCHEDULER_BIN="$(abspath $(SCHEDULER_TEST_BIN))" \
+		$(TEST_ENV) "$(SCHED_TEST_BINARY)"
+
+$(NET_ADAPTER_MOC): gui/network_adapter.h | $(BUILD_DIR)
+	"$(MOC6)" -f network_adapter.h -o "$@" "$<"
+
+$(NET_TEST_MOC): tests/test_network_adapter.cpp | $(BUILD_DIR)
+	"$(MOC6)" -o "$@" "$<"
+
+$(NET_TEST_BINARY): tests/test_network_adapter.cpp gui/network_adapter.cpp \
+		gui/network_adapter.h $(NET_ADAPTER_MOC) $(NET_TEST_MOC) $(TEST_BINARY) | $(BUILD_DIR)
+	$(CXX) $(BASE_CPPFLAGS) $(CPPFLAGS) -DSYNAPSE_SETTINGS_GUI_TEST_HOOKS=1 \
+		$(BASE_CXXFLAGS) $(CXXFLAGS) $(REPRO_FLAGS) $(GUI_CXX_COMPAT) \
+		$(GUI_TEST_COMPAT) -Igui -I$(BUILD_DIR) \
+		$$( $(PKG_CONFIG) --cflags $(GUI_TEST_PACKAGES) ) -o "$@" \
+		tests/test_network_adapter.cpp gui/network_adapter.cpp $(NET_ADAPTER_MOC) \
+		$(BASE_LDFLAGS) $(LDFLAGS) \
+		$$( $(PKG_CONFIG) --libs $(GUI_TEST_PACKAGES) ) $(LDLIBS)
+
+test-network: $(TEST_BINARY) $(NET_TEST_BINARY)
+	$(TEST_ENV) dbus-run-session -- python3 -B tests/network-run.py \
+		--settings-bin "$(abspath $(TEST_BINARY))" -v
+	TEST_SETTINGS_BIN="$(abspath $(TEST_BINARY))" \
+		$(TEST_ENV) dbus-run-session -- python3 -B tests/network-run.py \
+		--serve-for "$(abspath $(NET_TEST_BINARY))"
+ifeq ($(GUI_ENABLED),1)
+	"$(QMLLINT)" --max-warnings 0 gui/qml/NetworkSettingsSection.qml tests/qml/tst_network_settings.qml
+	QT_QPA_PLATFORM=offscreen "$(QMLTESTRUNNER)" -input tests/qml/tst_network_settings.qml
+endif
+
+$(SNET_ADAPTER_MOC): gui/session_network_adapter.h | $(BUILD_DIR)
+	"$(MOC6)" -f session_network_adapter.h -o "$@" "$<"
+
+$(SNET_TEST_MOC): tests/test_session_network_adapter.cpp | $(BUILD_DIR)
+	"$(MOC6)" -o "$@" "$<"
+
+$(SNET_TEST_BINARY): tests/test_session_network_adapter.cpp gui/session_network_adapter.cpp \
+		gui/session_network_adapter.h $(SNET_ADAPTER_MOC) $(SNET_TEST_MOC) $(TEST_BINARY) | $(BUILD_DIR)
+	$(CXX) $(BASE_CPPFLAGS) $(CPPFLAGS) -DSYNAPSE_SETTINGS_GUI_TEST_HOOKS=1 \
+		$(BASE_CXXFLAGS) $(CXXFLAGS) $(REPRO_FLAGS) $(GUI_CXX_COMPAT) \
+		$(GUI_TEST_COMPAT) -Igui -I$(BUILD_DIR) \
+		$$( $(PKG_CONFIG) --cflags $(GUI_TEST_PACKAGES) ) -o "$@" \
+		tests/test_session_network_adapter.cpp gui/session_network_adapter.cpp $(SNET_ADAPTER_MOC) \
+		$(BASE_LDFLAGS) $(LDFLAGS) \
+		$$( $(PKG_CONFIG) --libs $(GUI_TEST_PACKAGES) ) $(LDLIBS)
+
+test-session-network: $(TEST_BINARY) $(SNET_TEST_BINARY)
+	$(TEST_ENV) dbus-run-session -- python3 -B tests/session-network-run.py \
+		--settings-bin "$(abspath $(TEST_BINARY))" --qt-test-bin "$(abspath $(SNET_TEST_BINARY))" -v
+ifeq ($(GUI_ENABLED),1)
+	"$(QMLLINT)" --max-warnings 0 gui/qml/SessionNetworkSection.qml tests/qml/tst_session_network.qml
+	QT_QPA_PLATFORM=offscreen "$(QMLTESTRUNNER)" -input tests/qml/tst_session_network.qml
+endif
+
+$(SNET_HELPER_BINARY): src/session_net_helper.c $(ISA_NOTE_SOURCE) $(ISA_NOTE_SCRIPT) | $(BUILD_DIR)
+	$(CC) $(BASE_CPPFLAGS) $(CPPFLAGS) $(BASE_CFLAGS) $(CFLAGS) $(REPRO_FLAGS) \
+		$(JSON_C_CFLAGS) $(CRYPTO_CFLAGS) -o "$@" \
+		src/session_net_helper.c $(ISA_NOTE_SOURCE) \
+		$(BASE_LDFLAGS) $(ISA_NOTE_LDFLAGS) $(LDFLAGS) $(JSON_C_LIBS) $(CRYPTO_LIBS) $(LDLIBS)
+
+$(SNET_HELPER_TEST_BINARY): src/session_net_helper.c $(ISA_NOTE_SOURCE) $(ISA_NOTE_SCRIPT) | $(BUILD_DIR)
+	$(CC) $(BASE_CPPFLAGS) $(CPPFLAGS) -DSYNAPSE_SETTINGS_TEST_HOOKS=1 \
+		$(BASE_CFLAGS) $(CFLAGS) $(REPRO_FLAGS) $(JSON_C_CFLAGS) $(CRYPTO_CFLAGS) -o "$@" \
+		src/session_net_helper.c $(ISA_NOTE_SOURCE) \
+		$(BASE_LDFLAGS) $(ISA_NOTE_LDFLAGS) $(LDFLAGS) $(JSON_C_LIBS) $(CRYPTO_LIBS) $(LDLIBS)
+
+test-session-net-helper: $(SNET_HELPER_TEST_BINARY)
+	python3 -B tests/session-net-helper-run.py --helper-bin "$(abspath $(SNET_HELPER_TEST_BINARY))" -v
+
+test-desktop: $(TEST_BINARY)
+	$(TEST_ENV) python3 -B tests/desktop-run.py --settings-bin "$(abspath $(TEST_BINARY))" -v
+ifeq ($(GUI_ENABLED),1)
+	"$(QMLLINT)" --max-warnings 0 gui/qml/DesktopSettingsSection.qml tests/qml/tst_desktop_settings.qml \
+		gui/qml/SchedulerSettingsSection.qml tests/qml/tst_scheduler_settings.qml
+	QT_QPA_PLATFORM=offscreen "$(QMLTESTRUNNER)" -input tests/qml/tst_desktop_settings.qml
+	QT_QPA_PLATFORM=offscreen "$(QMLTESTRUNNER)" -input tests/qml/tst_scheduler_settings.qml
+endif
 
 $(THEME_TEST_BINARY): tests/test_theme.cpp gui/theme.cpp gui/theme.h \
 		$(BUILD_DIR)/moc_theme.cpp $(THEME_TEST_MOC) | $(BUILD_DIR)
@@ -440,6 +568,8 @@ install: $(ALL_TARGETS)
 	install -D -m 0755 "$(BINARY)" "$(DESTDIR)$(BINDIR)/synapse-settings"
 	install -D -m 0755 "$(BROKER_BINARY)" \
 		"$(DESTDIR)$(BINDIR)/synapse-audio-route-broker"
+	install -D -m 0755 "$(SNET_HELPER_BINARY)" \
+		"$(DESTDIR)$(LIBDIR)/synapse-settings/synapse-session-net-helper"
 	install -D -m 0644 data/synapse-audio-route-broker.service \
 		"$(DESTDIR)$(LIBDIR)/systemd/user/synapse-audio-route-broker.service"
 ifeq ($(GUI_ENABLED),1)
