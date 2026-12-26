@@ -16,6 +16,7 @@
 
 int settings_audio_command(int argc, char **argv);
 int settings_scheduler_command(int argc, char **argv);
+int settings_network_command(int argc, char **argv);
 #ifdef SYNAPSE_SETTINGS_WITH_GOXLR_STATUS
 int settings_audio_goxlr_status_command(int argc, char **argv);
 int settings_audio_goxlr_control_command(int argc, char **argv);

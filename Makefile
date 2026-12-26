@@ -40,6 +40,10 @@ TEST_ENV := LD_LIBRARY_PATH=$(CORE_ROOT)$(LIBDIR)
 endif
 JSON_C_CFLAGS := $(shell $(PKG_CONFIG) --cflags json-c)
 JSON_C_LIBS := $(shell $(PKG_CONFIG) --libs json-c)
+SYSTEMD_CFLAGS := $(shell $(PKG_CONFIG) --cflags libsystemd)
+SYSTEMD_LIBS := $(shell $(PKG_CONFIG) --libs libsystemd)
+CRYPTO_CFLAGS := $(shell $(PKG_CONFIG) --cflags libcrypto)
+CRYPTO_LIBS := $(shell $(PKG_CONFIG) --libs libcrypto)
 
 BUILD_GUI ?= auto
 QMAKE6 ?= qmake6
@@ -81,7 +85,7 @@ AUDIO_UNITS_EXPECTED ?=
 ISA_NOTE_SOURCE := src/x86_64_baseline_note.c
 ISA_NOTE_SCRIPT := src/x86_64_baseline_note.ld
 ISA_NOTE_LDFLAGS := -Wl,-T,$(abspath $(ISA_NOTE_SCRIPT))
-SOURCES := src/synapse_settings.c src/scheduler.c $(AUDIO_SOURCES) \
+SOURCES := src/synapse_settings.c src/scheduler.c src/network.c $(AUDIO_SOURCES) \
 	$(SETTINGS_AUDIO_SOURCES) $(ISA_NOTE_SOURCE)
 BROKER_SOURCES := src/audio_broker.c $(AUDIO_SOURCES) $(ISA_NOTE_SOURCE)
 BINARY := $(BUILD_DIR)/synapse-settings
@@ -146,12 +150,15 @@ SCHED_ADAPTER_MOC := $(BUILD_DIR)/moc_scheduler_adapter.cpp
 SCHED_TEST_MOC := $(BUILD_DIR)/test_scheduler_adapter.moc
 SCHED_TEST_BINARY := $(BUILD_DIR)/test-scheduler-adapter
 SCHEDULER_TEST_BIN ?= ../synapse-os-kernel-scheduler-layers/.work/scheduler-build/synapse-scheduler-test
+NET_ADAPTER_MOC := $(BUILD_DIR)/moc_network_adapter.cpp
+NET_TEST_MOC := $(BUILD_DIR)/test_network_adapter.moc
+NET_TEST_BINARY := $(BUILD_DIR)/test-network-adapter
 ALL_TARGETS := $(BINARY) $(BROKER_BINARY)
 ifeq ($(GUI_ENABLED),1)
 ALL_TARGETS += $(GUI_BINARY) $(GUI_PLUGIN)
 endif
 
-.PHONY: all cli broker gui qml-plugin qml-module clean test test-audio-units test-scheduler test-gui test-install test-all install license-check
+.PHONY: all cli broker gui qml-plugin qml-module clean test test-audio-units test-scheduler test-network test-gui test-install test-all install license-check
 all: $(ALL_TARGETS)
 cli: $(BINARY)
 broker: $(BROKER_BINARY)
@@ -189,17 +196,17 @@ $(BINARY): $(SOURCES) $(AUDIO_INTERNALS) src/settings_internal.h \
 		$(ISA_NOTE_SCRIPT) | $(BUILD_DIR)
 	$(CC) $(BASE_CPPFLAGS) $(SETTINGS_AUDIO_CPPFLAGS) $(CPPFLAGS) \
 		$(BASE_CFLAGS) $(CFLAGS) $(REPRO_FLAGS) $(CORE_CFLAGS) \
-		$(JSON_C_CFLAGS) -o "$@" $(SOURCES) $(BASE_LDFLAGS) \
-		$(ISA_NOTE_LDFLAGS) $(LDFLAGS) $(CORE_LIBS) $(JSON_C_LIBS) \
+		$(JSON_C_CFLAGS) $(SYSTEMD_CFLAGS) $(CRYPTO_CFLAGS) -o "$@" $(SOURCES) $(BASE_LDFLAGS) \
+		$(ISA_NOTE_LDFLAGS) $(LDFLAGS) $(CORE_LIBS) $(JSON_C_LIBS) $(SYSTEMD_LIBS) $(CRYPTO_LIBS) \
 		$(LDLIBS)
 
 $(TEST_BINARY): $(SOURCES) $(AUDIO_INTERNALS) src/settings_internal.h \
 		$(ISA_NOTE_SCRIPT) | $(BUILD_DIR)
 	$(CC) $(BASE_CPPFLAGS) $(SETTINGS_AUDIO_CPPFLAGS) $(CPPFLAGS) \
 		-DSYNAPSE_SETTINGS_TEST_HOOKS=1 $(BASE_CFLAGS) $(CFLAGS) \
-		$(REPRO_FLAGS) $(CORE_CFLAGS) $(JSON_C_CFLAGS) -o "$@" \
+		$(REPRO_FLAGS) $(CORE_CFLAGS) $(JSON_C_CFLAGS) $(SYSTEMD_CFLAGS) $(CRYPTO_CFLAGS) -o "$@" \
 		$(SOURCES) $(BASE_LDFLAGS) $(ISA_NOTE_LDFLAGS) $(LDFLAGS) \
-		$(CORE_LIBS) $(JSON_C_LIBS) $(LDLIBS)
+		$(CORE_LIBS) $(JSON_C_LIBS) $(SYSTEMD_LIBS) $(CRYPTO_LIBS) $(LDLIBS)
 
 $(BROKER_BINARY): $(BROKER_SOURCES) $(AUDIO_INTERNALS) \
 		src/settings_internal.h $(ISA_NOTE_SCRIPT) | $(BUILD_DIR)
@@ -363,6 +370,29 @@ test-scheduler: $(TEST_BINARY) $(SCHED_TEST_BINARY)
 	TEST_SETTINGS_BIN="$(abspath $(TEST_BINARY))" \
 		TEST_SCHEDULER_BIN="$(abspath $(SCHEDULER_TEST_BIN))" \
 		$(TEST_ENV) "$(SCHED_TEST_BINARY)"
+
+$(NET_ADAPTER_MOC): gui/network_adapter.h | $(BUILD_DIR)
+	"$(MOC6)" -f network_adapter.h -o "$@" "$<"
+
+$(NET_TEST_MOC): tests/test_network_adapter.cpp | $(BUILD_DIR)
+	"$(MOC6)" -o "$@" "$<"
+
+$(NET_TEST_BINARY): tests/test_network_adapter.cpp gui/network_adapter.cpp \
+		gui/network_adapter.h $(NET_ADAPTER_MOC) $(NET_TEST_MOC) $(TEST_BINARY) | $(BUILD_DIR)
+	$(CXX) $(BASE_CPPFLAGS) $(CPPFLAGS) -DSYNAPSE_SETTINGS_GUI_TEST_HOOKS=1 \
+		$(BASE_CXXFLAGS) $(CXXFLAGS) $(REPRO_FLAGS) $(GUI_CXX_COMPAT) \
+		$(GUI_TEST_COMPAT) -Igui -I$(BUILD_DIR) \
+		$$( $(PKG_CONFIG) --cflags $(GUI_TEST_PACKAGES) ) -o "$@" \
+		tests/test_network_adapter.cpp gui/network_adapter.cpp $(NET_ADAPTER_MOC) \
+		$(BASE_LDFLAGS) $(LDFLAGS) \
+		$$( $(PKG_CONFIG) --libs $(GUI_TEST_PACKAGES) ) $(LDLIBS)
+
+test-network: $(TEST_BINARY) $(NET_TEST_BINARY)
+	$(TEST_ENV) dbus-run-session -- python3 -B tests/network-run.py \
+		--settings-bin "$(abspath $(TEST_BINARY))" -v
+	TEST_SETTINGS_BIN="$(abspath $(TEST_BINARY))" \
+		$(TEST_ENV) dbus-run-session -- python3 -B tests/network-run.py \
+		--serve-for "$(abspath $(NET_TEST_BINARY))"
 
 $(THEME_TEST_BINARY): tests/test_theme.cpp gui/theme.cpp gui/theme.h \
 		$(BUILD_DIR)/moc_theme.cpp $(THEME_TEST_MOC) | $(BUILD_DIR)
