@@ -416,6 +416,10 @@ $(SNET_TEST_BINARY): tests/test_session_network_adapter.cpp gui/session_network_
 test-session-network: $(TEST_BINARY) $(SNET_TEST_BINARY)
 	$(TEST_ENV) dbus-run-session -- python3 -B tests/session-network-run.py \
 		--settings-bin "$(abspath $(TEST_BINARY))" --qt-test-bin "$(abspath $(SNET_TEST_BINARY))" -v
+ifeq ($(GUI_ENABLED),1)
+	"$(QMLLINT)" --max-warnings 0 gui/qml/SessionNetworkSection.qml tests/qml/tst_session_network.qml
+	QT_QPA_PLATFORM=offscreen "$(QMLTESTRUNNER)" -input tests/qml/tst_session_network.qml
+endif
 
 $(THEME_TEST_BINARY): tests/test_theme.cpp gui/theme.cpp gui/theme.h \
 		$(BUILD_DIR)/moc_theme.cpp $(THEME_TEST_MOC) | $(BUILD_DIR)
