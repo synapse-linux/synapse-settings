@@ -591,6 +591,7 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "audio") == 0) return settings_audio_command(argc - 1, argv + 1);
     if (strcmp(argv[1], "scheduler") == 0) return settings_scheduler_command(argc - 1, argv + 1);
     if (strcmp(argv[1], "network") == 0) return settings_network_command(argc - 1, argv + 1);
+    if (strcmp(argv[1], "desktop") == 0) return settings_desktop_command(argc - 1, argv + 1);
 
     const char *format = "text";
     for (int i = 2; i < argc; i++) {

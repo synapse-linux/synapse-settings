@@ -85,7 +85,7 @@ AUDIO_UNITS_EXPECTED ?=
 ISA_NOTE_SOURCE := src/x86_64_baseline_note.c
 ISA_NOTE_SCRIPT := src/x86_64_baseline_note.ld
 ISA_NOTE_LDFLAGS := -Wl,-T,$(abspath $(ISA_NOTE_SCRIPT))
-SOURCES := src/synapse_settings.c src/scheduler.c src/network.c src/session_network.c $(AUDIO_SOURCES) \
+SOURCES := src/synapse_settings.c src/scheduler.c src/network.c src/session_network.c src/desktop.c $(AUDIO_SOURCES) \
 	$(SETTINGS_AUDIO_SOURCES) $(ISA_NOTE_SOURCE)
 BROKER_SOURCES := src/audio_broker.c $(AUDIO_SOURCES) $(ISA_NOTE_SOURCE)
 BINARY := $(BUILD_DIR)/synapse-settings
@@ -99,12 +99,18 @@ GUI_FIXTURE_BINARY := $(BUILD_DIR)/synapse-settings-gui-test
 GUI_AUDIO_BOUNDARY_SOURCES := gui/audio_contracts.cpp gui/audio_command.cpp
 GUI_AUDIO_BOUNDARY_HEADERS := gui/audio_contracts_p.h gui/audio_command_p.h
 GUI_SOURCES := gui/main.cpp gui/audio_adapter.cpp gui/localization.cpp $(GUI_AUDIO_BOUNDARY_SOURCES) \
-	gui/theme.cpp
-GUI_HEADERS := gui/audio_adapter.h gui/localization.h gui/theme.h $(GUI_AUDIO_BOUNDARY_HEADERS)
+	gui/theme.cpp gui/network_adapter.cpp gui/session_network_adapter.cpp \
+	gui/scheduler_adapter.cpp gui/desktop_adapter.cpp
+GUI_HEADERS := gui/audio_adapter.h gui/localization.h gui/theme.h $(GUI_AUDIO_BOUNDARY_HEADERS) \
+	gui/network_adapter.h gui/session_network_adapter.h gui/scheduler_adapter.h gui/desktop_adapter.h
 GUI_ISA_NOTE_OBJECT := $(BUILD_DIR)/x86_64_baseline_note.o
 GUI_PLUGIN_COMMON_MOC := $(BUILD_DIR)/moc_audio_adapter.cpp \
 	$(BUILD_DIR)/moc_localization.cpp
-GUI_MOC := $(GUI_PLUGIN_COMMON_MOC) $(BUILD_DIR)/moc_theme.cpp
+GUI_MOC := $(GUI_PLUGIN_COMMON_MOC) $(BUILD_DIR)/moc_theme.cpp \
+	$(BUILD_DIR)/moc_network_adapter.cpp $(BUILD_DIR)/moc_session_network_adapter.cpp \
+	$(BUILD_DIR)/moc_scheduler_adapter.cpp $(BUILD_DIR)/moc_desktop_adapter.cpp
+GUI_EXTRA_SECTION_QML := gui/qml/NetworkSettingsSection.qml gui/qml/SessionNetworkSection.qml \
+	gui/qml/SchedulerSettingsSection.qml gui/qml/DesktopSettingsSection.qml
 GUI_QML := gui/qml/Main.qml gui/qml/AudioSettings.qml \
 	gui/qml/AudioSettingsSection.qml gui/qml/AudioDeviceDetail.qml \
 	gui/qml/AudioDeviceList.qml gui/qml/AudioApplicationMixer.qml \
@@ -113,8 +119,8 @@ GUI_QML := gui/qml/Main.qml gui/qml/AudioSettings.qml \
 	gui/qml/AudioPopupHost.qml gui/qml/AudioButton.qml \
 	gui/qml/AudioCard.qml gui/qml/AudioComboBox.qml \
 	gui/qml/AudioSectionHeading.qml gui/qml/AudioSlider.qml \
-	gui/qml/AudioDialog.qml gui/qml/AudioSpinBox.qml
-GUI_MODULE_QML := $(filter-out gui/qml/Main.qml,$(GUI_QML))
+	gui/qml/AudioDialog.qml gui/qml/AudioSpinBox.qml $(GUI_EXTRA_SECTION_QML)
+GUI_MODULE_QML := $(filter-out gui/qml/Main.qml $(GUI_EXTRA_SECTION_QML),$(GUI_QML))
 GUI_LOCALES := ar as ast az az_AZ be bg bn ca ca@valencia cs_CZ da de el \
 	en_US en_GB eo es es_AR es_MX et eu fa fi_FI fr fur gl he hi hr hu \
 	ia id is it_IT ja ka ko lt ml mr nb nl oc pl pt_BR pt_PT ro ru si sk \
@@ -158,12 +164,12 @@ NET_TEST_BINARY := $(BUILD_DIR)/test-network-adapter
 SNET_ADAPTER_MOC := $(BUILD_DIR)/moc_session_network_adapter.cpp
 SNET_TEST_MOC := $(BUILD_DIR)/test_session_network_adapter.moc
 SNET_TEST_BINARY := $(BUILD_DIR)/test-session-network-adapter
-ALL_TARGETS := $(BINARY) $(BROKER_BINARY)
+ALL_TARGETS := $(BINARY) $(BROKER_BINARY) $(SNET_HELPER_BINARY)
 ifeq ($(GUI_ENABLED),1)
 ALL_TARGETS += $(GUI_BINARY) $(GUI_PLUGIN)
 endif
 
-.PHONY: all cli broker gui qml-plugin qml-module clean test test-audio-units test-scheduler test-network test-session-network test-session-net-helper test-gui test-install test-all install license-check
+.PHONY: all cli broker gui qml-plugin qml-module clean test test-audio-units test-scheduler test-network test-session-network test-session-net-helper test-desktop test-gui test-install test-all install license-check
 all: $(ALL_TARGETS)
 cli: $(BINARY)
 broker: $(BROKER_BINARY)
@@ -237,6 +243,9 @@ $(BUILD_DIR)/moc_localization.cpp: gui/localization.h | $(BUILD_DIR)
 $(BUILD_DIR)/moc_theme.cpp: gui/theme.h | $(BUILD_DIR)
 	"$(MOC6)" -f theme.h -o "$@" "$<"
 
+$(BUILD_DIR)/moc_desktop_adapter.cpp: gui/desktop_adapter.h | $(BUILD_DIR)
+	"$(MOC6)" -f desktop_adapter.h -o "$@" "$<"
+
 $(GUI_PLUGIN_MOC): gui/audio_qml_plugin.h | $(BUILD_DIR)
 	"$(MOC6)" -f audio_qml_plugin.h -o "$@" "$<"
 
@@ -268,6 +277,10 @@ $(GUI_QRC_FILE): $(GUI_QML) $(GUI_QM) Makefile | $(BUILD_DIR)
 		'<file alias="qml/AudioSlider.qml">$(abspath gui/qml/AudioSlider.qml)</file>' \
 		'<file alias="qml/AudioDialog.qml">$(abspath gui/qml/AudioDialog.qml)</file>' \
 		'<file alias="qml/AudioSpinBox.qml">$(abspath gui/qml/AudioSpinBox.qml)</file>' \
+		'<file alias="qml/NetworkSettingsSection.qml">$(abspath gui/qml/NetworkSettingsSection.qml)</file>' \
+		'<file alias="qml/SessionNetworkSection.qml">$(abspath gui/qml/SessionNetworkSection.qml)</file>' \
+		'<file alias="qml/SchedulerSettingsSection.qml">$(abspath gui/qml/SchedulerSettingsSection.qml)</file>' \
+		'<file alias="qml/DesktopSettingsSection.qml">$(abspath gui/qml/DesktopSettingsSection.qml)</file>' \
 		>"$@"
 	for locale in $(GUI_LOCALES); do \
 		printf '%s\n' "<file alias=\"i18n/synapse-settings_$${locale}.qm\">$(abspath $(BUILD_DIR))/i18n/synapse-settings_$${locale}.qm</file>"; \
@@ -442,6 +455,15 @@ $(SNET_HELPER_TEST_BINARY): src/session_net_helper.c $(ISA_NOTE_SOURCE) $(ISA_NO
 test-session-net-helper: $(SNET_HELPER_TEST_BINARY)
 	python3 -B tests/session-net-helper-run.py --helper-bin "$(abspath $(SNET_HELPER_TEST_BINARY))" -v
 
+test-desktop: $(TEST_BINARY)
+	$(TEST_ENV) python3 -B tests/desktop-run.py --settings-bin "$(abspath $(TEST_BINARY))" -v
+ifeq ($(GUI_ENABLED),1)
+	"$(QMLLINT)" --max-warnings 0 gui/qml/DesktopSettingsSection.qml tests/qml/tst_desktop_settings.qml \
+		gui/qml/SchedulerSettingsSection.qml tests/qml/tst_scheduler_settings.qml
+	QT_QPA_PLATFORM=offscreen "$(QMLTESTRUNNER)" -input tests/qml/tst_desktop_settings.qml
+	QT_QPA_PLATFORM=offscreen "$(QMLTESTRUNNER)" -input tests/qml/tst_scheduler_settings.qml
+endif
+
 $(THEME_TEST_BINARY): tests/test_theme.cpp gui/theme.cpp gui/theme.h \
 		$(BUILD_DIR)/moc_theme.cpp $(THEME_TEST_MOC) | $(BUILD_DIR)
 	$(CXX) $(BASE_CPPFLAGS) $(CPPFLAGS) -DSYNAPSE_SETTINGS_GUI_TEST_HOOKS=1 \
@@ -546,6 +568,8 @@ install: $(ALL_TARGETS)
 	install -D -m 0755 "$(BINARY)" "$(DESTDIR)$(BINDIR)/synapse-settings"
 	install -D -m 0755 "$(BROKER_BINARY)" \
 		"$(DESTDIR)$(BINDIR)/synapse-audio-route-broker"
+	install -D -m 0755 "$(SNET_HELPER_BINARY)" \
+		"$(DESTDIR)$(LIBDIR)/synapse-settings/synapse-session-net-helper"
 	install -D -m 0644 data/synapse-audio-route-broker.service \
 		"$(DESTDIR)$(LIBDIR)/systemd/user/synapse-audio-route-broker.service"
 ifeq ($(GUI_ENABLED),1)
