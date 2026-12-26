@@ -81,7 +81,7 @@ AUDIO_UNITS_EXPECTED ?=
 ISA_NOTE_SOURCE := src/x86_64_baseline_note.c
 ISA_NOTE_SCRIPT := src/x86_64_baseline_note.ld
 ISA_NOTE_LDFLAGS := -Wl,-T,$(abspath $(ISA_NOTE_SCRIPT))
-SOURCES := src/synapse_settings.c $(AUDIO_SOURCES) \
+SOURCES := src/synapse_settings.c src/scheduler.c $(AUDIO_SOURCES) \
 	$(SETTINGS_AUDIO_SOURCES) $(ISA_NOTE_SOURCE)
 BROKER_SOURCES := src/audio_broker.c $(AUDIO_SOURCES) $(ISA_NOTE_SOURCE)
 BINARY := $(BUILD_DIR)/synapse-settings
@@ -142,12 +142,16 @@ GUI_TEST_MOC := $(BUILD_DIR)/test_audio_adapter.moc
 GUI_TEST_BINARY := $(BUILD_DIR)/test-audio-adapter
 THEME_TEST_MOC := $(BUILD_DIR)/test_theme.moc
 THEME_TEST_BINARY := $(BUILD_DIR)/test-settings-theme
+SCHED_ADAPTER_MOC := $(BUILD_DIR)/moc_scheduler_adapter.cpp
+SCHED_TEST_MOC := $(BUILD_DIR)/test_scheduler_adapter.moc
+SCHED_TEST_BINARY := $(BUILD_DIR)/test-scheduler-adapter
+SCHEDULER_TEST_BIN ?= ../synapse-os-kernel-scheduler-layers/.work/scheduler-build/synapse-scheduler-test
 ALL_TARGETS := $(BINARY) $(BROKER_BINARY)
 ifeq ($(GUI_ENABLED),1)
 ALL_TARGETS += $(GUI_BINARY) $(GUI_PLUGIN)
 endif
 
-.PHONY: all cli broker gui qml-plugin qml-module clean test test-audio-units test-gui test-install test-all install license-check
+.PHONY: all cli broker gui qml-plugin qml-module clean test test-audio-units test-scheduler test-gui test-install test-all install license-check
 all: $(ALL_TARGETS)
 cli: $(BINARY)
 broker: $(BROKER_BINARY)
@@ -335,6 +339,30 @@ $(GUI_TEST_MOC): tests/test_audio_adapter.cpp | $(BUILD_DIR)
 
 $(THEME_TEST_MOC): tests/test_theme.cpp | $(BUILD_DIR)
 	"$(MOC6)" -o "$@" "$<"
+
+$(SCHED_ADAPTER_MOC): gui/scheduler_adapter.h | $(BUILD_DIR)
+	"$(MOC6)" -f scheduler_adapter.h -o "$@" "$<"
+
+$(SCHED_TEST_MOC): tests/test_scheduler_adapter.cpp | $(BUILD_DIR)
+	"$(MOC6)" -o "$@" "$<"
+
+$(SCHED_TEST_BINARY): tests/test_scheduler_adapter.cpp gui/scheduler_adapter.cpp \
+		gui/scheduler_adapter.h $(SCHED_ADAPTER_MOC) $(SCHED_TEST_MOC) $(TEST_BINARY) | $(BUILD_DIR)
+	$(CXX) $(BASE_CPPFLAGS) $(CPPFLAGS) -DSYNAPSE_SETTINGS_GUI_TEST_HOOKS=1 \
+		$(BASE_CXXFLAGS) $(CXXFLAGS) $(REPRO_FLAGS) $(GUI_CXX_COMPAT) \
+		$(GUI_TEST_COMPAT) -Igui -I$(BUILD_DIR) \
+		$$( $(PKG_CONFIG) --cflags $(GUI_TEST_PACKAGES) ) -o "$@" \
+		tests/test_scheduler_adapter.cpp gui/scheduler_adapter.cpp $(SCHED_ADAPTER_MOC) \
+		$(BASE_LDFLAGS) $(LDFLAGS) \
+		$$( $(PKG_CONFIG) --libs $(GUI_TEST_PACKAGES) ) $(LDLIBS)
+
+test-scheduler: $(TEST_BINARY) $(SCHED_TEST_BINARY)
+	$(TEST_ENV) python3 -B tests/scheduler-run.py \
+		--settings-bin "$(abspath $(TEST_BINARY))" \
+		--scheduler-bin "$(abspath $(SCHEDULER_TEST_BIN))" -v
+	TEST_SETTINGS_BIN="$(abspath $(TEST_BINARY))" \
+		TEST_SCHEDULER_BIN="$(abspath $(SCHEDULER_TEST_BIN))" \
+		$(TEST_ENV) "$(SCHED_TEST_BINARY)"
 
 $(THEME_TEST_BINARY): tests/test_theme.cpp gui/theme.cpp gui/theme.h \
 		$(BUILD_DIR)/moc_theme.cpp $(THEME_TEST_MOC) | $(BUILD_DIR)
