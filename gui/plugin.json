@@ -1,0 +1,101 @@
+{
+  "schema": "synapse.graphics.plugin-manifest/v1",
+  "id": "org.synapse.settings",
+  "version": "1.1.0-alpha.1",
+  "supportedHostApi": ">=0.1 <1.0",
+  "license": "MIT",
+  "titleId": "settings.app.title",
+  "descriptionId": "settings.app.description",
+  "surfaces": [
+    "application-window",
+    "settings-section",
+    "popup-host"
+  ],
+  "entryPoint": "Main.qml",
+  "qmlModules": [
+    {
+      "name": "Synapse.Settings.Audio",
+      "version": "1.0",
+      "required": true
+    },
+    {
+      "name": "Synapse.Settings.System",
+      "version": "1.0",
+      "required": false
+    }
+  ],
+  "sections": [
+    {
+      "id": "audio",
+      "titleId": "settings.section.audio",
+      "entryPoint": "AudioSettings.qml",
+      "bridgeType": "AudioAdapter",
+      "backendCommand": "audio",
+      "schemas": [
+        "synapse.settings.audio/v1"
+      ]
+    },
+    {
+      "id": "network",
+      "titleId": "settings.section.network",
+      "entryPoint": "NetworkSettingsSection.qml",
+      "bridgeType": "SynapseNetworkAdapter",
+      "backendCommand": "network",
+      "schemas": [
+        "synapse.settings.network/v1"
+      ]
+    },
+    {
+      "id": "session-network",
+      "titleId": "settings.section.session-network",
+      "entryPoint": "SessionNetworkSection.qml",
+      "bridgeType": "SynapseSessionNetworkAdapter",
+      "backendCommand": "network session",
+      "schemas": [
+        "synapse.settings.session-network/v1",
+        "synapse.settings.session-net-kernel/v1"
+      ]
+    },
+    {
+      "id": "scheduler",
+      "titleId": "settings.section.scheduler",
+      "entryPoint": "SchedulerSettingsSection.qml",
+      "bridgeType": "SynapseSchedulerAdapter",
+      "backendCommand": "scheduler",
+      "schemas": [
+        "synapse.settings.scheduler/v1"
+      ]
+    },
+    {
+      "id": "desktop",
+      "titleId": "settings.section.desktop",
+      "entryPoint": "DesktopSettingsSection.qml",
+      "bridgeType": "SynapseDesktopAdapter",
+      "backendCommand": "desktop",
+      "schemas": [
+        "synapse.settings.desktop/v1"
+      ]
+    }
+  ],
+  "dependencies": {
+    "backends": [
+      {
+        "name": "synapse-settings",
+        "required": true
+      },
+      {
+        "name": "synapse-audio-route-broker",
+        "required": true
+      },
+      {
+        "name": "synapse-session-net-helper",
+        "required": true
+      }
+    ]
+  },
+  "localization": {
+    "policy": "synapse-pinned-64-locales",
+    "fallbackLocale": "en_US",
+    "catalogCount": 64
+  }
+}

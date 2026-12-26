@@ -130,7 +130,7 @@ def differences(root, expected):
 def exercise(args, root, context):
     build = Path(args.build_dir).resolve(strict=True)
     assert build.is_dir() and args.gui in (0, 1)
-    binaries = ['synapse-settings', 'synapse-audio-route-broker']
+    binaries = ['synapse-settings', 'synapse-audio-route-broker', 'synapse-session-net-helper']
     if args.gui:
         binaries += ['synapse-settings-gui', 'libsynapse_settings_audio_qml.so']
     original = {name: file_record(build / name) for name in binaries}
@@ -160,7 +160,8 @@ def exercise(args, root, context):
     fixed = ['BUILD_DIR=' + str(build), 'BUILD_GUI=' + str(args.gui),
              'GUI_DEPS_AVAILABLE=1', 'CC=/usr/bin/false', 'CXX=/usr/bin/false',
              'PKG_CONFIG=/usr/bin/false', 'QMAKE6=/usr/bin/false', 'QT6_LIBEXECS=',
-             'CORE_CFLAGS=', 'CORE_LIBS=', 'JSON_C_CFLAGS=', 'JSON_C_LIBS=']
+             'CORE_CFLAGS=', 'CORE_LIBS=', 'JSON_C_CFLAGS=', 'JSON_C_LIBS=',
+             'SYSTEMD_CFLAGS=', 'SYSTEMD_LIBS=', 'CRYPTO_CFLAGS=', 'CRYPTO_LIBS=']
     old = [arg for name in binaries for arg in ('--old-file', str(build / name))]
     cases = []
     layouts = [('usr', '/usr', '/usr/bin', '/usr/share', '/usr/lib', '/usr/lib/qt6/qml'),
@@ -177,6 +178,7 @@ def exercise(args, root, context):
             expected[destination[1:]] = {**file_record(source), 'mode': mode}
         expect(build / binaries[0], bindir + '/synapse-settings', 0o755)
         expect(build / binaries[1], bindir + '/synapse-audio-route-broker', 0o755)
+        expect(build / binaries[2], libdir + '/synapse-settings/synapse-session-net-helper', 0o755)
         expect(REPO / 'data/synapse-audio-route-broker.service', libdir + '/systemd/user/synapse-audio-route-broker.service', 0o644)
         expect(REPO / 'LICENSE', datadir + '/licenses/synapse-settings/LICENSE', 0o644)
         module = qmldir + '/Synapse/Settings/Audio'
@@ -188,6 +190,7 @@ def exercise(args, root, context):
             for name in declarations:
                 expect(REPO / 'gui/qml' / name, module + '/' + name, 0o644)
             expect(REPO / 'data/org.synapse.Settings.desktop', datadir + '/applications/org.synapse.Settings.desktop', 0o644)
+            expect(REPO / 'gui/plugin.json', datadir + '/synapse/plugins/synapse-settings/plugin.json', 0o644)
         argv = [args.make, '--no-print-directory', '-j1', '-f', args.makefile, *old, *fixed,
                 'PREFIX=' + prefix, 'BINDIR=' + bindir, 'DATADIR=' + datadir,
                 'LIBDIR=' + libdir, 'QMLDIR=' + qmldir, 'DESTDIR=' + str(stage), 'install']

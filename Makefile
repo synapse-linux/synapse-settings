@@ -564,9 +564,12 @@ test-install: $(ALL_TARGETS)
 		--gui "$(GUI_ENABLED)" --qmltestrunner "$(abspath $(QMLTESTRUNNER))" \
 		$(if $(INSTALL_TEST_OUTPUT_DIR),--output-dir "$(abspath $(INSTALL_TEST_OUTPUT_DIR))")
 
-test-all: license-check all test test-gui test-install
+test-plugin-manifest:
+	python3 -I -B tests/test-plugin-manifest.py
+
+test-all: license-check test-plugin-manifest all test test-network test-session-network test-session-net-helper test-desktop test-gui test-install
 	./tests/elf-isa-boundary.sh "$(BINARY)" "$(BROKER_BINARY)" \
-		"$(GUI_BINARY)" "$(GUI_PLUGIN)"
+		"$(SNET_HELPER_BINARY)" "$(GUI_BINARY)" "$(GUI_PLUGIN)"
 	./tests/audio-goxlr-production-boundary.sh "$(BINARY)" "$(TEST_BINARY)" \
 		"$(BROKER_BINARY)" "$(GUI_BINARY)" "$(GUI_TEST_BINARY)"
 	./tests/audio-profile-port-production-boundary.sh "$(BINARY)" \
@@ -605,6 +608,8 @@ ifeq ($(GUI_ENABLED),1)
 	install -m 0644 $(GUI_MODULE_QML) "$(DESTDIR)$(QMLDIR)/$(GUI_MODULE_REL)/"
 	install -D -m 0644 data/org.synapse.Settings.desktop \
 		"$(DESTDIR)$(DATADIR)/applications/org.synapse.Settings.desktop"
+	install -D -m 0644 gui/plugin.json \
+		"$(DESTDIR)$(DATADIR)/synapse/plugins/synapse-settings/plugin.json"
 endif
 	install -D -m 0644 LICENSE \
 		"$(DESTDIR)$(DATADIR)/licenses/synapse-settings/LICENSE"
