@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: MIT
+[[section-introduction-and-goals]]
+== Introduction and Goals
+
+=== Requirements Overview
+
+*Synapse Settings* provides the CLI-first C11 settings backend, dedicated C11
+new-stream Audio route broker, headless C11 System controls helper, and lazy
+Qt 6 / QML presentation modules for Synapse Linux. At source candidate
+`584cdf7`, it combines two coordinated tracks:
+
+* **Audio Alpha 11 (`1.1.0-alpha.1`):** PipeWire-Pulse inventory, guarded
+  default-device selection, one-target volume (`0–100%`) and mute, explicit
+  one-stream moves, card profiles and endpoint ports, private per-application
+  routing policy, a separate post-baseline new-stream broker
+  (`synapse-audio-route-broker`), mediated GoXLR popup controls over
+  `provider-status/v3`, and the reusable `Synapse.Settings.Audio 1.0` QML
+  module plus standalone `synapse-settings-gui`.
+* **System `dev11` (`0.1.0-dev11`, `system/` CMake subproject):** Registry
+  expansion (`synapse.settings.sections/v3`, seven sections) and headless
+  `/usr/lib/synapse-settings/system-controls` backing Bluetooth (interruptible
+  5 s discovery, outgoing pairing via ephemeral agent and protected `SBP1` fd,
+  connect/trust/radio controls, explicit removal, device block/unblock,
+  independent `/dev/rfkill` diagnostics and single-index software unblock),
+  Display (logind backlight + separate explicit read-only Wayland
+  `zwlr_output_manager_v1` monitor inventory with mode/layout mutations
+  disabled), and Power (PowerProfiles manual selection, confirmed
+  `BatteryAware` toggling, and separate explicit read-only UPower physical
+  battery inventory) through `Synapse.Settings.System 1.0`.
+* **Core Inventory & Read-Only Views:** Semantic layer and factory-lock drift
+  inspection against `pacman` state and optional bounded Docker container
+  inspection.
+
+All functional suites are **offline-qualified** (isolated fixtures, private
+D-Bus sessions, synthetic Wayland/rfkill providers, offscreen Qt tests, and 29
+cross-project C-to-C GoXLR fixture cases). Live installation, canonical
+packaging, service activation, native graphical rendering, and physical device
+qualification remain separate gates.
+
+=== Quality Goals
+
+[cols="1,2,4",options="header"]
+|===
+|Priority |Quality Goal |Concrete Target
+
+|1
+|Authority & Safety Containment
+|Every hardware/OS mutation stays in bounded headless C11 with explicit
+ two-step plan/apply, exact acknowledgements or SHA-256 tokens, double
+ preflight, postflight verification, and zero shell execution or upward
+ authority leakage into QML.
+
+|2
+|Honest Failure & Recovery Semantics
+|Distinguish software-model readback from hardware proof; never retry
+ uncertain writes; compensate only exact original state after fresh
+ same-identity proof (Audio/GoXLR) or latch explicit uncertainty (System).
+
+|3
+|Deterministic Portability & Reuse
+|Serve standalone and shell-hosted surfaces through reusable Qt 6 QML modules
+ (`Synapse.Settings.Audio`, `Synapse.Settings.System`) over
+ `QQuickStyle::Basic` without Quickshell imports, plus exact `x86-64-baseline`
+ ELF ISA verification on Audio production artifacts.
+
+|4
+|Strict Licensing & Localization Hygiene
+|100% MIT first-party SPDX coverage with automated negative license checks;
+ deterministic `en_US` CLI output; all 64 pinned GUI locales embedded and
+ validated (`en_US` and `it_IT` complete, 62 deterministic `en_US` fallbacks,
+ RTL mirroring).
+|===
+
+=== Stakeholders
+
+[cols="2,2,4",options="header"]
+|===
+|Role |Contact / Owner |Expectations
+
+|Project Owner & Release Authority
+|Synapse Linux Maintainer
+|Clear separation of offline source qualification, canonical packaging, live
+ installation, and service enablement; MIT provenance integrity.
+
+|Desktop End Users
+|Synapse Linux Users
+|Predictable Audio, GoXLR popup, Bluetooth, Display backlight, and Power
+ controls that never silently hijack active streams or break displays.
+
+|Synapse Desktop Shell Integrators
+|Synapse OS Shell Team
+|Host-neutral QML modules with typed surface queries (`surfaceApi`,
+ `requestHide()`, `requestUnload()`), injected theme tokens, and zero raw
+ transport exposure.
+
+|Peer Provider Maintainers (`synapse-goxlr`, `libsynapse-core`)
+|Synapse Core / GoXLR Teams
+|Strict versioned JSON contracts (`provider-status/v3`, popup control v1),
+ fixed executable paths, and no unauthorized provider activation.
+|===

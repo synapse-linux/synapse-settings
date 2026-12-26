@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MIT
+[[section-glossary]]
+== Glossary
+
+[cols="2,5",options="header"]
+|===
+|Term |Definition
+
+|Acknowledgement (`--ack`)
+|Exact fixed contract string (for example `synapse-settings/audio-control/v1`
+ or `synapse-settings/audio-goxlr-popup/v1`) owned by the trusted C++/C11
+ boundary to authorize a specific single-target mutation family; never exposed
+ to QML.
+
+|Audio Route Broker (`synapse-audio-route-broker`)
+|Separate C11 user process that subscribes to PipeWire-Pulse `new` stream
+ events after capturing a startup baseline and routes only newly created
+ matching streams per private policy rules.
+
+|BatteryAware
+|Existing PowerProfiles daemon property controlling the provider's internal
+ adaptation to AC/battery transitions; distinct from read-only UPower battery
+ inventory and not a custom AC/battery profile daemon.
+
+|Cohort Token
+|Opaque server-generated token (`control-…`, `move-…`, `selection-…`, or
+ 16-hex GoXLR cohort) binding a read-only plan to target identity, backend
+ index, original state, and requested state so stale applies fail closed.
+
+|Double Preflight
+|Mandatory verification pattern in C11 apply paths that rechecks target
+ identity, availability, and expected original state twice immediately before
+ issuing at most one fixed setter.
+
+|Guarded Compensation
+|Single exact-original restoration attempt permitted in Audio and GoXLR only
+ when an uncertain setter visibly moved the target to the requested state and a
+ fresh same-identity read still observes that exact state; blocked on external
+ restoration, intervening third states, or unavailable originals.
+
+|Opaque Identity
+|Direction- or domain-scoped stable token (`output-…`, `input-…`, `card-…`,
+ `profile-…`, `port-…`, `playback-N`, `recording-N`, or SHA-256 System ID)
+ published to Qt/QML in place of raw PipeWire names, MAC addresses, serials, or
+ PIDs.
+
+|Post-Baseline Routing
+|Broker invariant guaranteeing that streams already active when the broker
+ starts or restarts are recorded in a baseline and never automatically moved.
+
+|Provider-Profile-Model Authority
+|Explicit declaration in GoXLR status/plan/receipt contracts indicating that
+ observed state reflects the `synapse-goxlr` provider profile model rather than
+ direct USB hardware readback (`hardwareReadback=false`).
+
+|`SBP1` Channel
+|Protected private file-descriptor protocol used between `pair_command.cpp` and
+ `system/pairing.c` (verified with `SO_PEERCRED` `peer.pid == getppid()`) to
+ exchange Bluetooth PIN/passkey prompts outside JSON, argv, and logs.
+
+|`sections/v3`
+|Version 3 settings section registry declaring seven lazy sections (`layers`,
+ `audio`, `input`, `themes`, `bluetooth`, `display`, `power`); supersedes
+ frozen `sections/v2` (four sections). Declaration only, not runtime
+ installation proof.
+
+|`status-v1`
+|Single fixed read-only request line accepted by `synapse-audio-route-broker`
+ over its mode-`0600` `AF_UNIX` socket after verifying `SO_PEERCRED` same-UID.
+
+|Surface API (`surfaceApi`)
+|Versioned QML integration contract (`synapse.settings.audio.surface/v1`,
+ `synapse.settings.audio.popup/v1`, `synapse.settings.system.surface/v1`)
+ exposing `contentLoaded`, `contentReady`, `requestHide()`, and
+ `requestUnload()` permission queries.
+
+|Uncertainty Latch (`uncertain`)
+|Conservative System-controls state set when an error, timeout, or incoherent
+ readback occurs after a mutation attempt; retained across read-only refreshes
+ without automatic retry.
+|===

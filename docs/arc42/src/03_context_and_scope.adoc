@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: MIT
+[[section-context-and-scope]]
+== Context and Scope
+
+=== Business Context
+
+Synapse Settings sits between desktop users (via CLI or standalone Qt Quick
+GUI) or a Synapse Desktop Shell host on the north side, and existing Linux
+session/system providers on the south side. It exposes bounded, typed,
+opaque-identity controls without replacing or duplicating upstream hardware
+managers.
+
+.C4 Level 1 — System Context of Synapse Settings and external provider boundaries
+image::../../c4/images/01-system-context.svg[C4 System Context diagram for Synapse Settings,width=760]
+
+* **In Scope:** Audio inventory, default selection, volume/mute, explicit
+  existing-stream moves, card profiles/endpoint ports, private per-application
+  routing policy, post-baseline new-stream routing broker, mediated GoXLR popup
+  controls, System Bluetooth (discovery, outgoing pairing, device/radio
+  controls, forget, block/unblock, `/dev/rfkill`), Display (backlight +
+  read-only Wayland output inventory), Power (PowerProfiles + `BatteryAware` +
+  read-only UPower battery inventory), and read-only layer/Docker inventory.
+* **Explicitly Out of Scope:** Audio playback/capture initiation, GoXLR USB
+  protocol or provider activation, incoming Bluetooth pairing, Wayland monitor
+  layout/scale/refresh mutation, custom AC/battery power daemons, charge
+  threshold mutation, idle/lid/suspend policy, and live package installation.
+
+=== Technical Context
+
+[cols="2,2,2,3",options="header"]
+|===
+|External Partner |Input (to Settings) |Output (from Settings) |Protocol / Boundary
+
+|Desktop User / Operator
+|CLI arguments, GUI actions, PIN/passkey input (TTY or protected UI)
+|Deterministic `en_US` text, versioned JSON, localized Qt Quick UI
+|POSIX CLI / stdout-stderr, Qt Quick Wayland/X11/offscreen
+
+|Synapse Desktop Shell (Optional Host)
+|Theme tokens, `active` lifecycle, `requestHide()` / `requestUnload()` queries
+|Bounded readiness/status/error projections (`AudioShellHost`, `AudioPopupHost`, `SystemSection`)
+|Qt 6 QML module imports (`Synapse.Settings.Audio 1.0`, `Synapse.Settings.System 1.0`)
+
+|PipeWire-Pulse (`/usr/bin/pactl`)
+|Bounded JSON inventories (`<= 1 MiB`), stream subscribe events
+|Fixed-argv single-target setters (`set-default-*`, `set-*-volume/mute`, `move-*`, `set-card-profile`, `set-*-port`)
+|Direct `execv` subprocess in isolated PGID (`<= 2 s`, null stdin/stderr)
+
+|Synapse GoXLR (`/usr/bin/synapse-goxlr`)
+|`provider-status/v3` JSON, read-only `inventory` JSON, popup plan/receipt JSON (`<= 64 KiB`)
+|`plan-popup-control`, `apply-popup-control` (`synapse-goxlr/popup-control/v1`), explicit `gui` launch
+|Fixed-path subprocess (`<= 3 s` read/plan, `<= 12 s` apply; never `provider-serve`)
+
+|System D-Bus (`BlueZ`, `logind`, `PowerProfiles`, `UPower`)
+|Managed objects, adapter/device/power/battery properties, agent callbacks
+|Single-target D-Bus RPCs (`Pair`, `Start/StopDiscovery`, `Connect/Disconnect`, `RemoveDevice`, `SetBrightness`, `Set` profile/`BatteryAware`)
+|`libsystemd` `sd-bus` on `/run/dbus/system_bus_socket` (`auto_start=0`, `interactive_auth=0`)
+
+|Linux Kernel `/dev/rfkill` & `sysfs`
+|Bluetooth rfkill v1/extended events (8/9 bytes), backlight max/current levels
+|Single-index `RFKILL_OP_CHANGE` (`RFKILL_TYPE_BLUETOOTH`, `soft=0`)
+|Character device fd + `openat2` (`RESOLVE_BENEATH \| RESOLVE_NO_MAGICLINKS \| RESOLVE_NO_XDEV`)
+
+|Wayland Compositor
+|`zwlr_output_manager_v1` (v1–v4) heads, modes, geometry, scale, transform, VRR
+|Read-only `registry` bind + `sync` barriers only (zero configuration/apply calls)
+|`libwayland-client` via `wl_display_connect_to_fd` + `SO_PEERCRED`
+
+|Synapse Theme / `pacman` / Docker (Optional RO)
+|`synapse.theme.current/v3` JSON (`<= 16 KiB`), read-only pacman DB, active containers
+|Read-only queries only (`current --format json`, direct-argv Docker query)
+|Fixed executable paths (no `PATH` lookup) / read-only filesystem
+|===

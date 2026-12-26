@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" aria-label="C4 Container diagram for Synapse Settings">
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .boundary { fill: #ffffff; stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: 6 4; }
+      .title { font: 700 18px 'Inter', 'DejaVu Sans', sans-serif; fill: #0f172a; }
+      .subtitle { font: 400 12px 'Inter', 'DejaVu Sans', sans-serif; fill: #475569; }
+      .sec-lbl { font: 700 11px 'Inter', 'DejaVu Sans', sans-serif; fill: #64748b; }
+      .box-qml { fill: #eff6ff; stroke: #2563eb; stroke-width: 1.6; }
+      .box-c { fill: #0f172a; stroke: #0284c7; stroke-width: 1.8; }
+      .box-store { fill: #fefce8; stroke: #ca8a04; stroke-width: 1.5; }
+      .box-ext { fill: #f1f5f9; stroke: #64748b; stroke-width: 1.4; }
+      .lbl-dark { font: 700 12.5px 'Inter', 'DejaVu Sans', sans-serif; fill: #0f172a; }
+      .lbl-light { font: 700 12.5px 'Inter', 'DejaVu Sans', sans-serif; fill: #ffffff; }
+      .sub-dark { font: 400 10.5px 'Inter', 'DejaVu Sans', sans-serif; fill: #334155; }
+      .sub-light { font: 400 10.5px 'Inter', 'DejaVu Sans', sans-serif; fill: #cbd5e1; }
+      .tag-b { font: 600 9.5px 'Inter', 'DejaVu Sans', sans-serif; fill: #1d4ed8; }
+      .tag-l { font: 600 9.5px 'Inter', 'DejaVu Sans', sans-serif; fill: #7dd3fc; }
+      .edge { stroke: #334155; stroke-width: 1.4; fill: none; marker-end: url(#arrow); }
+      .edge-ipc { stroke: #0d9488; stroke-width: 1.5; stroke-dasharray: 4 3; fill: none; marker-end: url(#arrow-ipc); }
+      .edge-lbl { font: 500 9.5px 'Inter', 'DejaVu Sans', sans-serif; fill: #334155; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arrow-ipc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0d9488"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" width="960" height="560" rx="8"/>
+  <text x="24" y="32" class="title">C4 Level 2 — Container Architecture: Synapse Settings</text>
+  <text x="24" y="50" class="subtitle">Strict trust gradient: Presentation QML (zero transport/authority) → Typed Qt Bridges → Authoritative C11 Core / Broker / Helper</text>
+
+  <!-- System Boundary -->
+  <rect x="20" y="64" width="920" height="390" rx="10" class="boundary"/>
+  <text x="34" y="82" class="sec-lbl">SYNAPSE SETTINGS BOUNDARY (FIRST-PARTY MIT)</text>
+
+  <!-- Row 1: Presentation & Qt Bridges -->
+  <rect x="38" y="96" width="272" height="92" rx="8" class="box-qml"/>
+  <text x="174" y="114" text-anchor="middle" class="tag-b">[Qt 6 Standalone Host]</text>
+  <text x="174" y="131" text-anchor="middle" class="lbl-dark">synapse-settings-gui</text>
+  <text x="174" y="148" text-anchor="middle" class="sub-dark">Main.qml + AudioAdapter + SettingsTheme</text>
+  <text x="174" y="163" text-anchor="middle" class="sub-dark">64 locale QMs, QQuickStyle::Basic substrate</text>
+  <text x="174" y="178" text-anchor="middle" class="sub-dark">Strict synapse.theme.current/v3 live reload</text>
+
+  <rect x="344" y="96" width="272" height="92" rx="8" class="box-qml"/>
+  <text x="480" y="114" text-anchor="middle" class="tag-b">[Qt 6 QML Plugin — Audio]</text>
+  <text x="480" y="131" text-anchor="middle" class="lbl-dark">Synapse.Settings.Audio 1.0</text>
+  <text x="480" y="148" text-anchor="middle" class="sub-dark">AudioBackend singleton, AudioSettingsSection,</text>
+  <text x="480" y="163" text-anchor="middle" class="sub-dark">AudioShellHost, AudioPopupHost + owned controls</text>
+  <text x="480" y="178" text-anchor="middle" class="sub-dark">Fixed /usr/bin/synapse-settings &amp; GoXLR GUI launch</text>
+
+  <rect x="650" y="96" width="272" height="92" rx="8" class="box-qml"/>
+  <text x="786" y="114" text-anchor="middle" class="tag-b">[Qt 6 QML Plugin — System dev11]</text>
+  <text x="786" y="131" text-anchor="middle" class="lbl-dark">Synapse.Settings.System 1.0</text>
+  <text x="786" y="148" text-anchor="middle" class="sub-dark">SystemSection &amp; SystemPairingCard (BT/Display/Power)</text>
+  <text x="786" y="163" text-anchor="middle" class="sub-dark">bridge.cpp, pair_bridge (SBP1 + non-dumpable),</text>
+  <text x="786" y="178" text-anchor="middle" class="sub-dark">scan_command (cancel fd), outputs_command</text>
+
+  <!-- Row 2: Authoritative C11 Processes & Policy Store -->
+  <rect x="38" y="254" width="248" height="110" rx="8" class="box-c"/>
+  <text x="162" y="272" text-anchor="middle" class="tag-l">[C11 Daemon — Disabled by Default]</text>
+  <text x="162" y="290" text-anchor="middle" class="lbl-light">synapse-audio-route-broker</text>
+  <text x="162" y="307" text-anchor="middle" class="sub-light">Post-baseline pactl subscribe monitor</text>
+  <text x="162" y="322" text-anchor="middle" class="sub-light">Moves only unseen new streams per rule</text>
+  <text x="162" y="337" text-anchor="middle" class="sub-light">Serves status-v1 AF_UNIX (mode 0600,</text>
+  <text x="162" y="352" text-anchor="middle" class="sub-light">SO_PEERCRED, advisory lock)</text>
+
+  <rect x="318" y="254" width="320" height="110" rx="8" class="box-c"/>
+  <text x="478" y="272" text-anchor="middle" class="tag-l">[Authoritative C11 CLI Core]</text>
+  <text x="478" y="290" text-anchor="middle" class="lbl-light">synapse-settings</text>
+  <text x="478" y="307" text-anchor="middle" class="sub-light">sections/v3, layers/Docker, audio.c, audio_control.c,</text>
+  <text x="478" y="322" text-anchor="middle" class="sub-light">audio_profile_port.c, audio_policy.c,</text>
+  <text x="478" y="337" text-anchor="middle" class="sub-light">audio_broker_status.c, audio_goxlr_status.c,</text>
+  <text x="478" y="352" text-anchor="middle" class="sub-light">and verified execv dispatch for system subcommands</text>
+
+  <rect x="670" y="254" width="252" height="110" rx="8" class="box-c"/>
+  <text x="796" y="272" text-anchor="middle" class="tag-l">[Headless C11 System Helper]</text>
+  <text x="796" y="290" text-anchor="middle" class="lbl-light">system-controls</text>
+  <text x="796" y="307" text-anchor="middle" class="sub-light">core.c, pairing.c, rfkill.c, outputs.c,</text>
+  <text x="796" y="322" text-anchor="middle" class="sub-light">power.c, batteries.c (CMake subproject)</text>
+  <text x="796" y="337" text-anchor="middle" class="sub-light">libsystemd, json-c, OpenSSL Crypto,</text>
+  <text x="796" y="352" text-anchor="middle" class="sub-light">libwayland-client (wlr output mgmt RO)</text>
+
+  <!-- Policy File -->
+  <rect x="194" y="388" width="292" height="52" rx="6" class="box-store"/>
+  <text x="340" y="408" text-anchor="middle" class="lbl-dark">audio-route-policy-v1.json (mode 0600)</text>
+  <text x="340" y="425" text-anchor="middle" class="sub-dark">Canonical JSON, O_NOFOLLOW, fsync + atomic rename</text>
+
+  <!-- External Systems Row -->
+  <rect x="24" y="478" width="212" height="62" rx="6" class="box-ext"/>
+  <text x="130" y="502" text-anchor="middle" class="lbl-dark">PipeWire-Pulse (/usr/bin/pactl)</text>
+  <text x="130" y="520" text-anchor="middle" class="sub-dark">Fixed argv, PGID cleanup, 2s/1 MiB cap</text>
+
+  <rect x="256" y="478" width="212" height="62" rx="6" class="box-ext"/>
+  <text x="362" y="502" text-anchor="middle" class="lbl-dark">Synapse GoXLR CLI</text>
+  <text x="362" y="520" text-anchor="middle" class="sub-dark">provider-status/v3, inventory, popup</text>
+
+  <rect x="488" y="478" width="216" height="62" rx="6" class="box-ext"/>
+  <text x="596" y="502" text-anchor="middle" class="lbl-dark">System D-Bus (BlueZ/logind/PPD/UPower)</text>
+  <text x="596" y="520" text-anchor="middle" class="sub-dark">/run/dbus/system_bus_socket (no autostart)</text>
+
+  <rect x="724" y="478" width="212" height="62" rx="6" class="box-ext"/>
+  <text x="830" y="502" text-anchor="middle" class="lbl-dark">/dev/rfkill &amp; Wayland Compositor</text>
+  <text x="830" y="520" text-anchor="middle" class="sub-dark">Single-index rfkill; RO wlr outputs</text>
+
+  <!-- Connections -->
+  <path class="edge" d="M 174 188 L 395 254"/>
+  <text x="218" y="218" class="edge-lbl">QProcess JSON</text>
+
+  <path class="edge" d="M 480 188 L 478 254"/>
+  <text x="486" y="226" class="edge-lbl">QProcess JSON (single-flight)</text>
+
+  <path class="edge" d="M 786 188 L 570 254"/>
+  <text x="692" y="216" class="edge-lbl">system argv + SBP1/cancel fd</text>
+
+  <path class="edge-ipc" d="M 318 308 L 286 308"/>
+  <text x="290" y="298" class="edge-lbl">status-v1</text>
+
+  <path class="edge" d="M 638 308 L 670 308"/>
+  <text x="642" y="298" class="edge-lbl">execv</text>
+
+  <path class="edge" d="M 380 364 L 365 388"/>
+  <path class="edge-ipc" d="M 215 364 L 250 388"/>
+
+  <path class="edge" d="M 110 364 L 110 478"/>
+  <path class="edge" d="M 415 364 L 185 478"/>
+  <path class="edge" d="M 475 364 L 385 478"/>
+  <path class="edge" d="M 740 364 L 620 478"/>
+  <path class="edge" d="M 830 364 L 830 478"/>
+</svg>

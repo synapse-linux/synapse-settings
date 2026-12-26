@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "synapse.settings.power.provider.inventory/v1",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema", "available", "reason", "id", "activeProfile", "holds", "degradation", "batteryAware"],
+  "properties": {
+    "schema": {"const": "synapse.settings.power.provider.inventory/v1"},
+    "available": {"type": "boolean"},
+    "reason": {"enum": ["none", "provider-unavailable", "unsupported-provider", "backend-error", "access-denied", "state-conflict"]},
+    "id": {"type": "string", "pattern": "^([a-f0-9]{64})?$"},
+    "activeProfile": {"enum": [null, "power-saver", "balanced", "performance"]},
+    "holds": {"type": ["integer", "null"], "minimum": 0, "maximum": 32},
+    "degradation": {"enum": ["unknown", "none", "lap-detected", "high-operating-temperature", "other"]},
+    "batteryAware": {"type": ["boolean", "null"]}
+  },
+  "allOf": [{
+    "if": {"properties": {"available": {"const": true}}},
+    "then": {"properties": {"reason": {"const": "none"}, "id": {"minLength": 64}, "activeProfile": {"type": "string"}}},
+    "else": {"properties": {"reason": {"not": {"const": "none"}}, "id": {"const": ""}, "activeProfile": {"const": null}, "holds": {"const": null}, "degradation": {"const": "unknown"}, "batteryAware": {"const": null}}}
+  }]
+}

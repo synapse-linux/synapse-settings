@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "synapse.settings.bluetooth.scan/v1",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema", "id", "label", "status", "reason", "durationMs", "attempted", "started", "stopAttempted", "sessionReleased", "cancelRequested", "discovering"],
+  "properties": {
+    "schema": {"enum": ["synapse.settings.bluetooth.scan.plan/v1", "synapse.settings.bluetooth.scan.result/v1"]},
+    "id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "label": {"type": "string", "maxLength": 255},
+    "status": {"enum": ["planned", "complete", "cancelled", "unavailable", "conflict", "uncertain"]},
+    "reason": {"enum": ["none", "provider-unavailable", "unsupported-provider", "backend-error", "limit-exceeded", "no-devices", "not-writable", "state-conflict", "request-failed", "readback-failed", "channel-unavailable", "protocol-error", "cancelled"]},
+    "durationMs": {"const": 5000},
+    "attempted": {"type": "boolean"}, "started": {"type": "boolean"},
+    "stopAttempted": {"type": "boolean"}, "sessionReleased": {"type": "boolean"},
+    "cancelRequested": {"type": "boolean"}, "discovering": {"type": ["boolean", "null"]},
+    "confirmation": {"type": "string", "pattern": "^(?:[0-9a-f]{64})?$"}
+  },
+  "allOf": [
+    {"if": {"properties": {"schema": {"const": "synapse.settings.bluetooth.scan.plan/v1"}}}, "then": {
+      "required": ["confirmation"], "properties": {"status": {"enum": ["planned", "unavailable"]}, "attempted": {"const": false}, "cancelRequested": {"const": false}}
+    }, "else": {"not": {"required": ["confirmation"]}, "properties": {"status": {"enum": ["complete", "cancelled", "unavailable", "conflict", "uncertain"]}}}},
+    {"if": {"properties": {"attempted": {"const": false}}}, "then": {"properties": {"started": {"const": false}, "stopAttempted": {"const": false}, "sessionReleased": {"const": false}}}},
+    {"if": {"properties": {"started": {"const": false}}}, "then": {"properties": {"stopAttempted": {"const": false}}}},
+    {"if": {"properties": {"sessionReleased": {"const": true}}}, "then": {"properties": {"stopAttempted": {"const": true}}}},
+    {"if": {"properties": {"status": {"const": "planned"}}}, "then": {"properties": {"label": {"minLength": 1}, "reason": {"const": "none"}, "discovering": {"type": "boolean"}, "confirmation": {"pattern": "^[0-9a-f]{64}$"}}}},
+    {"if": {"properties": {"status": {"const": "complete"}}}, "then": {"properties": {"reason": {"const": "none"}, "attempted": {"const": true}, "started": {"const": true}, "sessionReleased": {"const": true}, "cancelRequested": {"const": false}, "discovering": {"type": "boolean"}, "label": {"minLength": 1}}}},
+    {"if": {"properties": {"status": {"const": "cancelled"}}}, "then": {"properties": {"reason": {"const": "cancelled"}, "cancelRequested": {"const": true}}, "if": {"properties": {"attempted": {"const": true}}}, "then": {"properties": {"sessionReleased": {"const": true}, "discovering": {"type": "boolean"}, "label": {"minLength": 1}}}}},
+    {"if": {"properties": {"status": {"enum": ["unavailable", "conflict", "uncertain"]}}}, "then": {"properties": {"reason": {"not": {"enum": ["none", "cancelled"]}}, "sessionReleased": {"const": false}, "confirmation": {"const": ""}}}},
+    {"if": {"properties": {"status": {"enum": ["unavailable", "conflict"]}}}, "then": {"properties": {"attempted": {"const": false}}}},
+    {"if": {"properties": {"status": {"const": "uncertain"}}}, "then": {"properties": {"attempted": {"const": true}}}}
+  ]
+}

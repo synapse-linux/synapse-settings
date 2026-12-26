@@ -503,13 +503,34 @@ test-audio-units: $(AUDIO_UNITS_PROBE) $(TEST_BINARY)
 		"$(abspath $(TEST_BINARY))" "$(AUDIO_UNITS_OUTPUT_DIR)" \
 		$(if $(AUDIO_UNITS_EXPECTED),"$(abspath $(AUDIO_UNITS_EXPECTED))")
 
-test: $(TEST_BINARY) $(BROKER_TEST_BINARY) test-audio-units
+# System tests are headless and use only a fresh private bus, never host providers.
+SYSTEM_BUILD_DIR ?= $(BUILD_DIR)/system-core
+SYSTEM_GUI_BUILD_DIR ?= $(BUILD_DIR)/system-gui
+.PHONY: system-core system-gui test-system test-system-gui
+system-core:
+	cmake -S system -B "$(SYSTEM_BUILD_DIR)" -DSYSTEM_BUILD_GUI=OFF \
+		-DBUILD_TESTING=ON -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=RelWithDebInfo
+	cmake --build "$(SYSTEM_BUILD_DIR)"
+
+system-gui:
+	cmake -S system -B "$(SYSTEM_GUI_BUILD_DIR)" -DSYSTEM_BUILD_GUI=ON \
+		-DBUILD_TESTING=ON -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=RelWithDebInfo
+	cmake --build "$(SYSTEM_GUI_BUILD_DIR)"
+
+test-system: system-core
+	ctest --test-dir "$(SYSTEM_BUILD_DIR)" --output-on-failure
+
+test-system-gui: system-gui
+	ctest --test-dir "$(SYSTEM_GUI_BUILD_DIR)" --output-on-failure
+
+test: $(TEST_BINARY) $(BROKER_TEST_BINARY) test-audio-units test-system
 	$(TEST_ENV) ./tests/run.sh "$(abspath $(TEST_BINARY))"
 	$(TEST_ENV) ./tests/broker-run.sh "$(abspath $(TEST_BINARY))" \
 		"$(abspath $(BROKER_TEST_BINARY))"
 
 test-gui:
 ifeq ($(GUI_ENABLED),1)
+	$(MAKE) --no-print-directory test-system-gui
 	LUPDATE6="$(LUPDATE6)" python3 ./tests/localization-run.py
 	$(MAKE) --no-print-directory "$(GUI_BINARY)" "$(GUI_FIXTURE_BINARY)" \
 		"$(GUI_TEST_BINARY)" "$(THEME_TEST_BINARY)" "$(GUI_MODULE_STAMP)" \
@@ -553,13 +574,13 @@ test-all: license-check all test test-gui test-install
 
 license-check:
 	@set -eu; \
-	files="$$(find src gui tests data -type f \( -name '*.c' -o -name '*.h' -o -name '*.cpp' -o -name '*.qml' -o -name '*.py' -o -name '*.sh' -o -name '*.inc' -o -name '*.ld' -o -name '*.service' \) -print; find . -maxdepth 1 -type f -name Makefile -print)"; \
+	files="$$(find src gui system tests data -type f \( -name '*.c' -o -name '*.h' -o -name '*.cpp' -o -name '*.qml' -o -name '*.py' -o -name '*.sh' -o -name '*.inc' -o -name '*.ld' -o -name '*.service' \) -print; find . -maxdepth 1 -type f -name Makefile -print)"; \
 	for file in $$files; do \
 		grep -Fq 'SPDX-License-Identifier: MIT' "$$file" || { echo "missing MIT SPDX: $$file" >&2; exit 1; }; \
 	done; \
 	test "$$(sha256sum LICENSE | awk '{print $$1}')" = f83d3e90e0ee9f98f04a46a0dd0cf4aae4846a61f145d1ffbc4501b8ab2a1dda; \
 	gpl=GPL; marker="SPDX-License-Identifier: $${gpl}-"; phrase='GNU GENERAL PUBLIC LICEN''SE'; \
-	if grep -R -n -E "$${marker}|^$${phrase}" src gui tests data schemas docs Makefile README.md AGENTS.md CHANGELOG.md LICENSE; then \
+	if grep -R -n -E "$${marker}|^$${phrase}" src gui system tests data schemas docs Makefile README.md AGENTS.md CHANGELOG.md LICENSE; then \
 		echo 'forbidden first-party license marker' >&2; exit 1; \
 	fi; \
 	echo "license-gate=PASS checked=$$(printf '%s\n' $$files | wc -l)"

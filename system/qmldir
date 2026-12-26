@@ -1,0 +1,8 @@
+module Synapse.Settings.System
+plugin synapse_settings_system_qml
+typeinfo system.qmltypes
+SystemSection 1.0 SystemSection.qml
+SystemPairingCard 1.0 SystemPairingCard.qml
+SystemButton 1.0 SystemButton.qml
+SystemCard 1.0 SystemCard.qml
+SystemSlider 1.0 SystemSlider.qml

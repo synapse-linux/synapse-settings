@@ -553,6 +553,7 @@ static void usage(FILE *out) {
     fputs("Usage:\n"
           "  synapse-settings sections [--format text|json]\n"
           "  synapse-settings layers [--format text|json]\n"
+          "  synapse-settings system <bluetooth|display|power> <inventory|plan|apply> ... [--format text|json]\n"
           "  synapse-settings audio inventory [--format text|json]\n"
           "  synapse-settings audio broker-status [--format text|json]\n"
           "  synapse-settings audio goxlr-status [--format text|json]\n"
@@ -579,6 +580,29 @@ static void usage(FILE *out) {
           "  synapse-settings --version\n", out);
 }
 
+/* Fixed internal C implementation, not GUI executable discovery or a shell command. */
+static int system_controls_command(char **argv) {
+    const char *helper = "/usr/lib/synapse-settings/system-controls";
+    uid_t expected_owner = 0;
+#ifdef SYNAPSE_SYSTEM_DISPATCH_TEST_HELPER
+#ifndef SYNAPSE_SETTINGS_TEST_HOOKS
+#error System dispatch fixture requires the test-only Settings binary
+#endif
+    helper = SYNAPSE_SYSTEM_DISPATCH_TEST_HELPER;
+    expected_owner = getuid();
+#endif
+    struct stat st;
+    if (lstat(helper, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != expected_owner
+        || (st.st_mode & (0022 | S_ISUID | S_ISGID)) != 0 || (st.st_mode & 0111) == 0) {
+        fputs("synapse-settings: system controls unavailable\n", stderr);
+        return 3;
+    }
+    argv[0] = (char *)helper;
+    execv(helper, argv); /* Preserve the caller's PID, process group and parent-death signal. */
+    fputs("synapse-settings: system controls unavailable\n", stderr);
+    return 3;
+}
+
 int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
         puts("synapse-settings " SYNAPSE_SETTINGS_VERSION);
@@ -589,6 +613,7 @@ int main(int argc, char **argv) {
         return argc < 2 ? 2 : 0;
     }
     if (strcmp(argv[1], "audio") == 0) return settings_audio_command(argc - 1, argv + 1);
+    if (strcmp(argv[1], "system") == 0) return system_controls_command(argv + 1);
     if (strcmp(argv[1], "scheduler") == 0) return settings_scheduler_command(argc - 1, argv + 1);
     if (strcmp(argv[1], "network") == 0) return settings_network_command(argc - 1, argv + 1);
     if (strcmp(argv[1], "desktop") == 0) return settings_desktop_command(argc - 1, argv + 1);
@@ -605,8 +630,8 @@ int main(int argc, char **argv) {
     }
     int json = strcmp(format, "json") == 0;
     if (strcmp(argv[1], "sections") == 0) {
-        if (json) puts("{\"schema\":\"synapse.settings.sections/v2\",\"sections\":[{\"id\":\"layers\",\"title\":\"Layers\",\"icon\":\"layers\",\"available\":true,\"lazy\":true},{\"id\":\"audio\",\"title\":\"Audio\",\"icon\":\"audio-card\",\"available\":true,\"lazy\":true},{\"id\":\"input\",\"title\":\"Input\",\"icon\":\"input-keyboard\",\"available\":true,\"lazy\":true},{\"id\":\"themes\",\"title\":\"Template\",\"icon\":\"preferences-desktop-wallpaper\",\"available\":true,\"lazy\":true}]}");
-        else puts("layers\tLayers\tlayers\tavailable\naudio\tAudio\taudio-card\tavailable\ninput\tInput\tinput-keyboard\tavailable\nthemes\tTemplate\tpreferences-desktop-wallpaper\tavailable");
+        if (json) puts("{\"schema\":\"synapse.settings.sections/v3\",\"sections\":[{\"id\":\"layers\",\"title\":\"Layers\",\"icon\":\"layers\",\"available\":true,\"lazy\":true},{\"id\":\"audio\",\"title\":\"Audio\",\"icon\":\"audio-card\",\"available\":true,\"lazy\":true},{\"id\":\"input\",\"title\":\"Input\",\"icon\":\"input-keyboard\",\"available\":true,\"lazy\":true},{\"id\":\"themes\",\"title\":\"Template\",\"icon\":\"preferences-desktop-wallpaper\",\"available\":true,\"lazy\":true},{\"id\":\"bluetooth\",\"title\":\"Bluetooth\",\"icon\":\"bluetooth-active\",\"available\":true,\"lazy\":true},{\"id\":\"display\",\"title\":\"Display\",\"icon\":\"video-display\",\"available\":true,\"lazy\":true},{\"id\":\"power\",\"title\":\"Power saving\",\"icon\":\"battery-good-symbolic\",\"available\":true,\"lazy\":true}]}");
+        else puts("layers\tLayers\tlayers\tavailable\naudio\tAudio\taudio-card\tavailable\ninput\tInput\tinput-keyboard\tavailable\nthemes\tTemplate\tpreferences-desktop-wallpaper\tavailable\nbluetooth\tBluetooth\tbluetooth-active\tavailable\ndisplay\tDisplay\tvideo-display\tavailable\npower\tPower saving\tbattery-good-symbolic\tavailable");
         return 0;
     }
     if (strcmp(argv[1], "layers") != 0) { usage(stderr); return 2; }

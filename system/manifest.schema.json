@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "synapse.settings.system.integration/v1",
+  "title": "Frozen System Settings integration profile, not a universal plugin API",
+  "const": {
+    "schema": "synapse.settings.system.integration/v1",
+    "id": "settings-system-controls",
+    "version": "0.1.0-dev11",
+    "hostApiMajor": 1,
+    "surfaceApi": "synapse.settings.system.surface/v1",
+    "surfaces": ["settings-section"],
+    "domains": ["bluetooth", "display", "power"],
+    "qmlModule": "Synapse.Settings.System",
+    "qmlVersion": "1.0",
+    "entryPoint": "SystemSection.qml",
+    "requiredQmlModules": ["QtQuick", "QtQuick.Layouts", "QtQuick.Controls", "QtQuick.Controls.Basic"],
+    "core": "/usr/bin/synapse-settings",
+    "commandPrefix": ["system"],
+    "helper": "/usr/lib/synapse-settings/system-controls",
+    "optionalProviders": ["org.bluez", "org.freedesktop.login1", "org.freedesktop.UPower.PowerProfiles", "org.freedesktop.UPower"],
+    "optionalWaylandProtocols": ["zwlr_output_manager_v1:1-4"],
+    "capabilities": ["read-only-battery-inventory", "power-provider-diagnostics", "explicit-provider-battery-awareness", "read-only-wayland-output-inventory", "system-inventory", "bounded-bluetooth-discovery", "caller-scoped-bluetooth-discovery-cancel",  "outgoing-bluetooth-pairing-sbp1", "explicit-bluetooth-device-radio-controls", "explicit-bluetooth-device-removal", "explicit-bluetooth-device-blocking", "explicit-bluetooth-rfkill-diagnostics-unblock", "backlight", "manual-power-profile"],
+    "optional": true,
+    "canonicalComposition": false,
+    "qualification": "source-candidate"
+  }
+}

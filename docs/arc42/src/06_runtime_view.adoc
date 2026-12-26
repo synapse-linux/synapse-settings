@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: MIT
+[[section-runtime-view]]
+== Runtime View
+
+=== Scenario 1 — Guarded Single-Target Mutation & Compensation
+
+Every mutating family in Audio (defaults, volume/mute, existing-stream move,
+card profile/port, GoXLR popup control) and System (backlight, Bluetooth
+controls/forget/block/rfkill, PowerProfiles/`BatteryAware`) follows the same
+strict plan → confirm → double-preflight → single-setter → postflight sequence.
+
+.Runtime transaction sequence showing read-only plan, armed confirmation, double preflight, single setter, postflight, and guarded compensation
+image::../../c4/images/03-runtime-transactions.svg[Runtime transaction flow diagram,width=760]
+
+Key runtime invariants:
+
+1. **No raw authority in QML:** QML sends only an opaque target token and typed
+   requested value; cohorts, SHA-256 confirmation tokens, exact acknowledgements,
+   and setter argv never leave C++/C11.
+2. **Double preflight, one setter, zero retries:** Before issuing at most one
+   fixed backend setter, C11 revalidates target identity, original value, and
+   availability twice. Uncertain commands are never retried.
+3. **Postflight proof vs. compensation:** `Applied` requires fresh software-model
+   verification of the same target identity and requested state. For Audio and
+   GoXLR, if an uncertain setter visibly moved the target to the requested
+   state, C11 freshly re-proves identity and unchanged observed state before at
+   most one exact-original compensation; external restorations or intervening
+   third states block compensation. For System controls, post-attempt errors or
+   incoherent readbacks latch `uncertain` across subsequent refreshes.
+4. **Atomic cohort reload:** After every apply outcome (including refusal,
+   failure, or transport error), the Qt adapter reloads the full validated
+   snapshot cohort before publishing updated UI state.
+
+=== Scenario 2 — Lazy Activation, Atomic Audio Load & Retained Surface Lifecycle
+
+1. Importing `Synapse.Settings.Audio` or `Synapse.Settings.System` performs
+   zero backend calls until the host sets `active = true` (and `hostApiMajor === 1`
+   plus ready localization strings for System).
+2. On first Audio activation, `AudioAdapter` runs a single-flight read cohort:
+   base inventory v2 → profile/port inventory v1 → route policy view → broker
+   `status-v1` → GoXLR `status/v2` (plus read-only USB `inventory` probe only
+   when provider status is `Inactive` or `Failed`). Models publish atomically
+   only after cross-contract coherence checks pass (e.g., active profile/port
+   selections match base inventory).
+3. Hiding the Settings panel retains instantiated delegates, scroll/focus state,
+   and unsaved drafts. `requestHide()` refuses while a dialog, confirmation, or
+   operation is pending; `requestUnload()` refuses destructive unload once
+   content is instantiated. `AudioPopupHost` reuses the shared `AudioBackend`
+   snapshot without deactivating it on hide/destruction.
+4. For System controls, explicit read-only diagnostics (`Controlla blocchi radio`,
+   `Controlla monitor`, `Controlla gestione energia`, `Controlla batterie`)
+   never run automatically on tab open; each requires an explicit user trigger
+   (notably because opening `/dev/rfkill` may trigger kernel `rfkill_sync`).
+
+=== Scenario 3 — Post-Baseline New-Stream Routing (`synapse-audio-route-broker`)
+
+1. The broker acquires its owner-mode-`0600` advisory lock in
+   `$XDG_RUNTIME_DIR/synapse` (mode `0700`), starts fixed `/usr/bin/pactl subscribe`,
+   captures the current active-stream baseline, validates the policy file, and
+   only then binds `audio-route-broker-v1.sock` (mode `0600`).
+2. Baseline streams, `change` events, policy updates, and endpoint hotplugs
+   never migrate active streams.
+3. When an unseen `new` sink-input or source-output arrives, the broker reloads
+   the stream, pins its same-UID `/proc/PID` directory and `/proc/PID/stat`
+   start time, resolves its canonical executable, reloads the current policy
+   generation, and checks both current and target endpoints.
+4. Only an explicit `exact-executable` or `directory-prefix` match issues a
+   fixed `move-sink-input` or `move-source-output` call (`system-default`
+   performs no move). Success requires fresh same-instance/target verification;
+   proven partial failure triggers exact-original compensation if the identity
+   and original endpoint remain valid.
+
+=== Scenario 4 — Protected Outgoing Bluetooth Pairing (`SBP1`) & Interruptible Scan
+
+1. **Outgoing pairing (`pair-plan` / `pair-apply`):** Known blocked devices are
+   refused prior to agent registration. On first `pair-apply`, `pair_command.cpp`
+   and `pairing.c` set `PR_SET_DUMPABLE=0` for the process lifetime. C11
+   registers a temporary per-operation `KeyboardDisplay` agent (`<= 120 s`,
+   never `RequestDefaultAgent`), rejecting incoming `RequestAuthorization`,
+   `AuthorizeService`, and foreign devices. Prompt metadata travels over a
+   private `SBP1` socketpair checked with `SO_PEERCRED` (`peer.pid == getppid()`);
+   PIN/passkey replies use `sd_bus_message_sensitive` and never appear in JSON,
+   argv, or logs.
+2. **Interruptible discovery (`scan-plan` / `scan-apply`):** C11 starts a single
+   5-second `StartDiscovery` session. Clicking Stop writes one canonical
+   `synapse.settings.bluetooth.scan.cancel/v1` record over an owned non-secret
+   pipe fd (`scan_command.cpp`), causing at most one caller-scoped
+   `StopDiscovery`. Global `Discovering=true` from other clients is reported
+   honestly without claiming RF silence.

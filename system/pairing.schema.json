@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "synapse.settings.bluetooth.pair/v1",
+  "title": "Bluetooth outgoing pairing plan/result (no secrets)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "label", "status", "reason", "attempted", "pairedObserved"],
+  "properties": {
+    "schema": {"enum": ["synapse.settings.bluetooth.pair.plan/v1", "synapse.settings.bluetooth.pair.result/v1"]},
+    "id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "label": {"type": "string", "maxLength": 255},
+    "status": {"enum": ["planned", "unavailable", "conflict", "paired", "uncertain"]},
+    "reason": {"enum": ["none", "not-pairable", "state-conflict", "channel-unavailable", "protection-unavailable", "agent-unavailable", "request-failed", "readback-failed", "cancelled", "rejected", "identity-lost", "agent-released", "invalid-response", "protocol-error", "prompt-limit", "timeout", "channel-closed"]},
+    "attempted": {"type": "boolean"},
+    "pairedObserved": {"type": "boolean"},
+    "confirmation": {"type": "string", "pattern": "^([0-9a-f]{64})?$"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"schema": {"const": "synapse.settings.bluetooth.pair.plan/v1"}}},
+      "then": {"required": ["confirmation"], "properties": {"status": {"enum": ["planned", "unavailable"]}, "attempted": {"const": false}, "pairedObserved": {"const": false}}},
+      "else": {"not": {"required": ["confirmation"]}, "properties": {"status": {"enum": ["unavailable", "conflict", "paired", "uncertain"]}}}
+    },
+    {
+      "if": {"properties": {"status": {"const": "planned"}}},
+      "then": {"properties": {"confirmation": {"pattern": "^[0-9a-f]{64}$"}, "reason": {"const": "none"}, "label": {"minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"status": {"const": "paired"}}},
+      "then": {"properties": {"attempted": {"const": true}, "pairedObserved": {"const": true}, "reason": {"const": "none"}}}
+    },
+    {
+      "if": {"properties": {"status": {"enum": ["unavailable", "conflict"]}}},
+      "then": {"properties": {"attempted": {"const": false}, "pairedObserved": {"const": false}, "confirmation": {"const": ""}, "reason": {"not": {"const": "none"}}}}
+    },
+    {
+      "if": {"properties": {"status": {"const": "uncertain"}}},
+      "then": {"properties": {"attempted": {"const": true}, "reason": {"not": {"const": "none"}}}}
+    }
+  ]
+}

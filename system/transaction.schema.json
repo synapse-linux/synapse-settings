@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "synapse.settings.system.transaction/v1",
+  "type": "object",
+  "required": ["schema", "domain", "id", "status", "reason", "requested", "effective", "original", "observed", "kind", "label", "attempted", "applied"],
+  "properties": {
+    "schema": {"enum": ["synapse.settings.system.plan/v1", "synapse.settings.system.apply/v1"]},
+    "domain": {"enum": ["bluetooth", "display", "power"]},
+    "id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "status": {"enum": ["planned", "applied", "unavailable", "conflict", "uncertain"]},
+    "reason": {"enum": ["none", "provider-unavailable", "unsupported-provider", "backend-error", "limit-exceeded", "no-devices", "profile-held", "session-unavailable", "not-writable", "state-conflict", "request-failed", "readback-failed"]},
+    "requested": {"type": "integer", "minimum": 1, "maximum": 100},
+    "effective": {"type": "integer", "minimum": 0, "maximum": 100},
+    "original": {"type": "integer", "minimum": 0, "maximum": 100},
+    "observed": {"type": "integer", "minimum": 0, "maximum": 100},
+    "kind": {"enum": ["", "adapter", "device", "backlight", "profile"]},
+    "label": {"type": "string", "maxLength": 255},
+    "attempted": {"type": "boolean"},
+    "applied": {"type": "boolean"},
+    "confirmation": {"type": "string", "pattern": "^(?:[0-9a-f]{64})?$"}
+  },
+  "allOf": [
+    {"if": {"properties": {"schema": {"const": "synapse.settings.system.plan/v1"}}}, "then": {"required": ["confirmation"], "properties": {"status": {"enum": ["planned", "unavailable"]}, "attempted": {"const": false}, "applied": {"const": false}}}},
+    {"if": {"properties": {"status": {"const": "planned"}}}, "then": {"properties": {"confirmation": {"pattern": "^[0-9a-f]{64}$"}, "reason": {"const": "none"}}}},
+    {"if": {"properties": {"status": {"const": "applied"}}}, "then": {"properties": {"applied": {"const": true}, "attempted": {"const": true}, "reason": {"const": "none"}}}, "else": {"properties": {"applied": {"const": false}}}}
+  ]
+}

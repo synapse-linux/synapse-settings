@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: MIT
+[[section-deployment-view]]
+== Deployment View
+
+=== Infrastructure & Staged Target Layout
+
+Synapse Settings targets a standard Synapse Linux x86-64 desktop host running a
+`systemd` user session alongside existing system services (`org.bluez`,
+`org.freedesktop.login1`, `org.freedesktop.UPower.PowerProfiles`,
+`org.freedesktop.UPower`), PipeWire-Pulse, and a Wayland compositor.
+
+IMPORTANT: At commit `584cdf7`, Synapse Settings is an **offline-qualified
+source candidate**. Neither the Audio Alpha 11 artifacts nor the System `dev11`
+CMake subproject are installed, packaged into the canonical Pacman repository,
+or activated on a live host.
+
+.C4 Deployment View — target staged layout, owner-private state directories, and external OS providers
+image::../../c4/images/04-deployment.svg[C4 Deployment diagram for Synapse Settings,width=760]
+
+=== Artifact & Process Mapping
+
+[cols="3,2,4",options="header"]
+|===
+|Staged Path (`PREFIX=/usr`) |Build Origin |Runtime Role & Isolation
+
+|`/usr/bin/synapse-settings`
+|Root `Makefile` (`cli`)
+|Headless C11 CLI core; `x86-64-baseline` ELF note, PIE, Full RELRO. Invoked
+ directly by users and fixed-path by Qt adapters.
+
+|`/usr/bin/synapse-audio-route-broker`
+|Root `Makefile` (`broker`)
+|Separate C11 new-stream broker (`--probe` / `--foreground`); compiled without
+ profile/port or GoXLR bridges.
+
+|`/usr/lib/systemd/user/synapse-audio-route-broker.service`
+|Root `Makefile` (`install`)
+|Staged disabled-by-default systemd user unit: `ProtectSystem=strict`,
+ `ProtectHome=read-only`, `PrivateDevices=yes`, `PrivateTmp=yes`,
+ `RestrictAddressFamilies=AF_UNIX`, `MemoryDenyWriteExecute=yes`,
+ `RuntimeDirectory=synapse` (`0700`), `UMask=0077`.
+
+|`/usr/bin/synapse-settings-gui` & `/usr/share/applications/org.synapse.Settings.desktop`
+|Root `Makefile` (`gui`)
+|Standalone Qt 6 Quick Audio host embedding 64 `.qm` catalogues and strict
+ `SettingsTheme`.
+
+|`/usr/lib/qt6/qml/Synapse/Settings/Audio/`
+|Root `Makefile` (`qml-module`)
+|`libsynapse_settings_audio_qml.so`, `qmldir`, `synapse-settings-audio.qmltypes`,
+ and 17 feature/control QML files.
+
+|`/usr/lib/synapse-settings/system-controls`
+|`system/CMakeLists.txt` (`system-core`)
+|Optional C11 System helper (must be root-owned, regular, non-writable by
+ non-root, non-setuid/setgid). Not installed automatically by root `make install`.
+
+|`/usr/lib/qt6/qml/Synapse/Settings/System/`
+|`system/CMakeLists.txt` (`system-gui`)
+|Optional `libsynapse_settings_system_qml.so`, `qmldir`, `system.qmltypes`,
+ `SystemSection.qml`, `SystemPairingCard.qml`, and copied System controls.
+
+|`$XDG_CONFIG_HOME/synapse/audio-route-policy-v1.json`
+|Runtime (user-created)
+|User-private canonical JSON route policy (mode `0600`, `O_NOFOLLOW`, atomic
+ write/fsync/rename/directory-fsync).
+
+|`$XDG_RUNTIME_DIR/synapse/audio-route-broker-v1.sock`
+|Runtime (broker foreground)
+|Owner-private `AF_UNIX` `status-v1` socket (mode `0600` inside mode `0700`
+ directory, protected by mode `0600` advisory lock and `SO_PEERCRED`).
+|===
+
+=== Build, Staging, and Packaging Boundaries
+
+* **Fixed `/usr` prefix:** `system/CMakeLists.txt` enforces
+  `CMAKE_INSTALL_PREFIX=/usr` so production paths never drift; private staging
+  must use `DESTDIR`.
+* **Packaging separation:** Production packaging belongs exclusively in the
+  separate `synapse-pkgbuilds/synapse-settings` repository against released
+  `libsynapse-core.so.0`.
+* **ISA qualification difference:** All four Audio `Makefile` production ELFs
+  embed source-defined baseline notes and pass `tests/elf-isa-boundary.sh`
+  (`x86-64-baseline` needed and used). On workstation linkers, the CMake
+  `system-controls` helper has been observed with an `ISA needed` note up to
+  `x86-64-v4` despite `-march=x86-64`; baseline/native build and QEMU closure
+  qualification remain mandatory before live target installation.
+* **Offline qualification environment:** Integration closure
+  (`settings-audio-goxlr-closure-20260919T211221Z`) ran rootless and offline in
+  a pinned SDK image (`sha256:bb59b532afec3344efb1b86288cb8a31c654e4fffbb330bf803e4089a0783e92`)
+  with read-only inputs and no host home, devices, buses, or graphical sockets.

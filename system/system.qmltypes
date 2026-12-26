@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: MIT
+// Tooling projection of bridge.h and plugin.cpp; runtime bindings are tested separately.
+import QtQuick.tooling 1.2
+Module {
+    Component {
+        name: "SystemBackend"
+        prototype: "QObject"
+        exports: ["SystemBackend 1.0"]
+        Property { name: "domain"; type: "QString" }
+        Property { name: "active"; type: "bool" }
+        Property { name: "busy"; type: "bool"; isReadonly: true }
+        Property { name: "scanRunning"; type: "bool"; isReadonly: true }
+        Property { name: "scanStopRequested"; type: "bool"; isReadonly: true }
+        Property { name: "scanOutcome"; type: "QString"; isReadonly: true }
+        Property { name: "available"; type: "bool"; isReadonly: true }
+        Property { name: "batteriesAvailable"; type: "bool"; isReadonly: true }
+        Property { name: "batteriesReason"; type: "QString"; isReadonly: true }
+        Property { name: "batteriesSummary"; type: "QVariantMap"; isReadonly: true }
+        Property { name: "batteriesItems"; type: "QVariantList"; isReadonly: true }
+        Property { name: "powerAvailable"; type: "bool"; isReadonly: true }
+        Property { name: "powerReason"; type: "QString"; isReadonly: true }
+        Property { name: "powerOutcome"; type: "QString"; isReadonly: true }
+        Property { name: "powerDetails"; type: "QVariantMap"; isReadonly: true }
+        Property { name: "outputsAvailable"; type: "bool"; isReadonly: true }
+        Property { name: "outputsReason"; type: "QString"; isReadonly: true }
+        Property { name: "outputsItems"; type: "QVariantList"; isReadonly: true }
+        Property { name: "rfkillAvailable"; type: "bool"; isReadonly: true }
+        Property { name: "rfkillReason"; type: "QString"; isReadonly: true }
+        Property { name: "rfkillOutcome"; type: "QString"; isReadonly: true }
+        Property { name: "rfkillItems"; type: "QVariantList"; isReadonly: true }
+        Property { name: "pending"; type: "bool"; isReadonly: true }
+        Property { name: "uncertain"; type: "bool"; isReadonly: true }
+        Property { name: "canHide"; type: "bool"; isReadonly: true }
+        Property { name: "reason"; type: "QString"; isReadonly: true }
+        Property { name: "status"; type: "QString"; isReadonly: true }
+        Property { name: "items"; type: "QVariantList"; isReadonly: true }
+        Property { name: "draftRevision"; type: "int"; isReadonly: true }
+        Property { name: "confirmationLabel"; type: "QString"; isReadonly: true }
+        Property { name: "confirmationValue"; type: "int"; isReadonly: true }
+        Property { name: "confirmationControl"; type: "QString"; isReadonly: true }
+        Property { name: "confirmationConnectedDevices"; type: "int"; isReadonly: true }
+        Signal { name: "changed" }
+        Signal { name: "itemsChanged" }
+        Signal { name: "draftsChanged" }
+        Method { name: "refresh" }
+        Method { name: "refreshRfkill" }
+        Method { name: "refreshOutputs" }
+        Method { name: "refreshPower" }
+        Method { name: "refreshBatteries" }
+        Method { name: "prepareBatteryAware"; Parameter { name: "enabled"; type: "bool" } }
+        Method { name: "prepareRfkill"; Parameter { name: "id"; type: "QString" } }
+        Method { name: "setLevel"; Parameter { name: "id"; type: "QString" } Parameter { name: "level"; type: "int" } }
+        Method { name: "requestedLevel"; type: "int"; Parameter { name: "id"; type: "QString" } Parameter { name: "observed"; type: "int" } }
+        Method { name: "prepare"; Parameter { name: "id"; type: "QString" } }
+        Method { name: "prepareControl"; Parameter { name: "id"; type: "QString" } Parameter { name: "action"; type: "QString" } }
+        Method { name: "prepareScan"; Parameter { name: "id"; type: "QString" } }
+        Method { name: "cancelScan" }
+        Method { name: "prepareForget"; Parameter { name: "id"; type: "QString" } }
+        Method {
+            name: "prepareBlock"
+            Parameter { name: "id"; type: "QString" }
+            Parameter { name: "action"; type: "QString" }
+        }
+        Method { name: "cancelPlan" }
+        Method { name: "armConfirmation" }
+        Method { name: "cancelConfirmationPress" }
+        Method { name: "confirm" }
+    }
+    Component {
+        name: "SystemStrings"
+        prototype: "QObject"
+        exports: ["SystemStrings 1.0"]
+        isCreatable: false
+        isSingleton: true
+        Property { name: "ready"; type: "bool"; isReadonly: true }
+        Method { name: "text"; type: "QString"; Parameter { name: "id"; type: "QString" } }
+    }
+    Component {
+        name: "BluetoothPairing"
+        prototype: "QObject"
+        Property { name: "inhibited"; type: "bool" }
+        Signal { name: "inhibitionChanged" }
+        exports: ["BluetoothPairing 1.0"]
+        Property { name: "active"; type: "bool" }
+        Property { name: "busy"; type: "bool"; isReadonly: true }
+        Property { name: "pending"; type: "bool"; isReadonly: true }
+        Property { name: "uncertain"; type: "bool"; isReadonly: true }
+        Property { name: "canHide"; type: "bool"; isReadonly: true }
+        Property { name: "status"; type: "QString"; isReadonly: true }
+        Property { name: "label"; type: "QString"; isReadonly: true }
+        Property { name: "promptKind"; type: "QString"; isReadonly: true }
+        Property { name: "displayCode"; type: "QString"; isReadonly: true }
+        Property { name: "entered"; type: "int"; isReadonly: true }
+        Signal { name: "changed" }
+        Signal { name: "clearInput" }
+        Signal { name: "completed" }
+        Method { name: "prepare"; Parameter { name: "id"; type: "QString" } }
+        Method { name: "arm" }
+        Method { name: "disarm" }
+        Method { name: "confirm" }
+        Method { name: "cancel" }
+        Method { name: "respond"; type: "bool"; Parameter { name: "input"; type: "QString" } }
+        Method { name: "reject" }
+    }
+}

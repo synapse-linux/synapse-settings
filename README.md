@@ -1,154 +1,69 @@
+<!-- SPDX-License-Identifier: MIT -->
 # Synapse Settings
 
-License: MIT. See [`docs/LICENSE-AUTHORITY.md`](docs/LICENSE-AUTHORITY.md) for first-party provenance and separate dependency obligations.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-CLI-first C11 settings backend, a lazy Qt Quick presentation, and a separate C11
-new-stream Audio route broker. Alpha 11 adds a Settings-owned GoXLR popup
-mediation boundary after the qualified Alpha 10 inventory, profile/port, policy
-and broker stages. The `Synapse.Settings.Audio` module keeps PipeWire and GoXLR
-provider authority, raw identities, generations, private cohorts,
-acknowledgements, receipts and compensation in C11/Qt boundaries rather than
-QML. It projects four assigned faders, their two-state mutes, cough mute,
-headphones and Line Out only when the exact independent capability is ready, and
-never represents provider-model state as hardware readback. The corrected
-presentation keeps `QQuickStyle::Basic` as its deterministic substrate while
-Synapse-owned controls, explicit host theme tokens and the standalone strict v3
-theme adapter provide the visible product surface. Installation, shell
-replacement, provider or broker activation, live mutation and physical
-qualification remain later deployment gates.
+CLI-first C11 settings backend, separate C11 new-stream Audio route broker, and lazy Qt Quick / QML presentation modules for Synapse Linux (`1.1.0-alpha.1` Audio Alpha 11 + `0.1.0-dev11` System controls candidate).
+
+> **Maturity & Qualification:** Offline-qualified source candidate (`584cdf7`). All Audio, broker, GoXLR native-fixture, and System (`bluetooth`, `display`, `power`) test suites pass in isolated offline environments without host devices, buses, or live mutations. Installation, canonical packaging, service enablement, native rendering, and physical hardware acceptance remain separate gates.
+
+## Key Features
+
+- **Authoritative C11 Audio core (`synapse-settings audio`)** — bounded PipeWire-Pulse inventory, guarded default-device selection, one-target volume (0–100%) and mute, existing-stream moves, and card-profile / endpoint-port transactions with double preflight, software-model postflight, and guarded exact-original compensation.
+- **Dedicated new-stream route broker (`synapse-audio-route-broker`)** — enforces private per-application output/input rules (exact executable > longest directory prefix > system default) only for post-baseline new streams; publishes read-only status over an owner-private `AF_UNIX` socket.
+- **Mediated GoXLR popup boundary** — fixed-path read-only `provider-status/v3` inspection, separate read-only USB presence probe (never starts the provider), and eleven separately planned/acknowledged popup controls (`synapse-settings/audio-goxlr-popup/v1`).
+- **System controls candidate (`system/`, `dev11`, `sections/v3`)** — headless C11 `system-controls` helper over `libsystemd`, `json-c`, OpenSSL, and `libwayland-client` for Bluetooth (interruptible 5 s discovery, outgoing pairing via ephemeral agent + `SBP1` fd, connect/trust/radio, forget, block/unblock, `/dev/rfkill` diagnostics/unblock), Display (logind backlight + explicit read-only `zwlr_output_manager_v1` monitor inventory with mode/layout changes disabled), and Power (PowerProfiles manual profiles, `BatteryAware`, and explicit read-only UPower battery inventory).
+- **Reusable Qt 6 / QML modules** — presentation-only `Synapse.Settings.Audio` and `Synapse.Settings.System` modules over `QQuickStyle::Basic` with Synapse-owned controls, explicit host theme tokens, and strict standalone `synapse.theme.current/v3` live reload.
+- **64-locale GUI coverage** — all 64 pinned Synapse release locales embedded and validated (`en_US` and `it_IT` complete; 62 alpha catalogues fall back deterministically per-message to `en_US` with RTL mirroring); CLI text output is deterministic `en_US`.
+
+## Quick Start
+
+### Prerequisites
+
+- **Core & broker:** C11 compiler (GCC/Clang), `pkg-config`, `libsynapse-core.so.0`, `json-c`.
+- **System helper (`system/`):** CMake >= 3.24, `libsystemd`, `json-c`, OpenSSL Crypto, `wayland-client >= 1.23`, `wayland-scanner`.
+- **Optional GUI & tests:** Qt 6 (`Core`, `Gui`, `Qml`, `Quick`, `QuickControls2`, `Widgets`, `Test`), `moc`, `rcc`, `lrelease6`, `lupdate6`, `qmllint`, `qmltestrunner`, Python 3 (`PyGObject`, `jsonschema`), `dbus-run-session`.
+
+### Build and Test
 
 ```bash
+# Build and run the full offline gate (Audio core, broker, GUI, System CTests, ISA & license checks)
 make CORE_ROOT=/path/to/staged-core clean all test-all
-build/synapse-settings audio inventory --format json
-build/synapse-settings audio profile-port-inventory --format json
-build/synapse-settings audio plan-profile --card CARD_ID --profile PROFILE_ID --format json
-build/synapse-settings audio plan-port --direction output --device OUTPUT_ID --port PORT_ID --format json
-build/synapse-settings audio broker-status --format json
-build/synapse-settings audio goxlr-status --format json
-build/synapse-settings audio plan-goxlr-control --control fader-a-volume --value 96 --format json
-build/synapse-settings audio set-goxlr-control --control fader-a-volume --value 96 --original 80 --cohort COHORT --ack synapse-settings/audio-goxlr-popup/v1 --format json
-build/synapse-settings audio plan-stream-move --stream PLAYBACK_ID --device OUTPUT_ID --format json
-build/synapse-settings audio plan-volume --target OUTPUT_ID --percent 40 --format json
-build/synapse-settings audio plan-mute --target PLAYBACK_ID --muted true --format json
-build/synapse-settings audio plan-default --direction output --device OUTPUT_ID --format json
-build/synapse-settings audio policy show --format json
-build/synapse-settings audio resolve --path /canonical/application --direction output --format json
-build/synapse-audio-route-broker --probe --format json
-build/synapse-settings-gui --locale it_IT
+
+# Stage the reusable Audio QML module (does not install or activate anything)
 make qml-module
+
+# Build and test the System CMake subproject independently (headless or with Qt GUI)
+make system-core test-system
+make system-gui test-system-gui
+
+# Verify SPDX and first-party MIT license gates
+make license-check
 ```
 
-The reusable module stages under
-`build/qml/Synapse/Settings/Audio`. A production install places the module under
-the configured Qt 6 QML directory, but building or testing it does not install
-or activate anything.
+### Common CLI Commands
 
-Audio capabilities in this slice:
+```bash
+build/synapse-settings sections --format json
+build/synapse-settings audio inventory --format json
+build/synapse-settings audio profile-port-inventory --format json
+build/synapse-settings audio broker-status --format json
+build/synapse-settings audio goxlr-status --format json
+build/synapse-settings audio policy show --format json
+build/synapse-audio-route-broker --probe --format json
+build/synapse-settings-gui --locale it_IT
+```
 
-- bounded PipeWire-Pulse outputs, physical inputs, cards and active streams;
-- stable opaque endpoint, card, profile, port and stream identities;
-- guarded, planned and verified default output/input selection;
-- a separate bounded card-profile and physical endpoint-port inventory with
-  owner-scoped tokens, bounded labels, localized generic presentation for
-  missing labels and typed choice availability;
-- one-target profile/port planning, explicit confirmation, exact
-  acknowledgement, double preflight, software-model postflight and guarded
-  exact-original compensation;
-- profile plans that honestly allow graph and signal-path changes, and port
-  plans that allow only a selected signal-path change, without playback,
-  capture, default, policy or audibility claims;
-- one-target device/stream volume and mute planning, exact acknowledgement,
-  postflight verification and identity-safe exact-original compensation;
-- requested volume bounded to 0–100% with no software amplification, implicit
-  playback, capture, routing, profile or durable-policy change;
-- private application rules for a selected active process, exact executable or
-  canonical directory prefix;
-- simultaneous output and input rules;
-- deterministic precedence: exact executable, longest matching directory, then
-  the current system default;
-- native executable/directory chooser owned by the trusted Qt adapter;
-- lazy standalone QML host and reusable `Synapse.Settings.Audio` module with
-  Synapse-owned cards, buttons, sliders, combo boxes and section headings above
-  the deterministic Basic substrate;
-- explicit host-neutral theme tokens, WCAG-derived accent foregrounds, plus
-  trusted fixed-provider discovery and strict bounded live v3 theme reload in
-  standalone Settings without `PATH` lookup;
-- all 64 pinned GUI locale catalogues, complete `en_US`/`it_IT` coverage,
-  explicit unfinished `en_US` fallback entries for the other 62 alpha
-  catalogues, deterministic unknown-locale fallback and RTL layout projection;
-- a bounded broker for new playback and recording streams created after its
-  startup baseline;
-- typed broker status and per-event receipts with no PID, executable path or raw
-  PipeWire endpoint;
-- owner-private, same-UID, bounded AF_UNIX status IPC with no mutation requests;
-- typed Active, Inactive and Unavailable broker presentation in Settings;
-- fixed-path, bounded GoXLR provider-v3 inspection with typed Ready, Inactive,
-  Unavailable and Failed outcomes plus a separate read-only USB presence probe
-  when the provider is not active;
-- a single-device redacted projection of four assigned faders, independent
-  volume/mute capabilities, toggle-mode cough mute, headphones, Line Out and
-  reported system-output support, without identity or profile metadata;
-- separately planned GoXLR popup controls using the Settings acknowledgement
-  `synapse-settings/audio-goxlr-popup/v1`, provider cohort revalidation, one
-  setter, fresh observation, typed provider-model compensation and a complete
-  post-operation refresh;
-- a lazy `AudioPopupHost` that reuses the shared snapshot without cancelling
-  another surface's work on hide/destruction, interaction-aware host permission
-  queries, and a fixed `/usr/bin/synapse-goxlr gui` launcher owned by C++ rather
-  than QML;
-- a separate, one-stream existing-stream plan and exact-acknowledgement move with
-  same-identity postflight and exact-original rollback when safe;
-- an explicit Qt confirmation surface that never creates a durable rule;
-- strict UTF-8/JSON and contract decoding, bounded output, bounded execution,
-  whole-process-group termination and single-flight GUI operations;
-- a shell-facing `AudioShellHost` that publishes only bounded typed booleans and
-  reason/status identifiers, never raw JSON, process paths, endpoint internals,
-  acknowledgements, cohorts, argv or environments.
+## Documentation
 
-Durable rules never persist PIDs. The C backend maps an opaque Audio stream to a
-same-UID canonical executable and privately pins its process start time. Before a
-new-stream move, the broker reloads the stream, endpoint cohort and policy. It
-claims success only after a fresh identity and endpoint verification. A proven
-partial application is compensated to the original endpoint when that identity
-and endpoint remain available.
+- **[User Manual](docs/usermanual/index.adoc)** — end-user guide for the `synapse-settings` CLI, Audio & broker policies, GoXLR popup controls, Bluetooth/Display/Power tabs, and troubleshooting.
+- **[Architecture Documentation (arc42)](docs/arc42/arc42-template.adoc)** — system context, C4 views, runtime transactions, deployment boundaries, ADRs, ISO/IEC 25010 quality requirements, risks, glossary, and **Appendices** indexing all 16 domain, contract, and qualification documents.
 
-Starting or restarting the broker establishes a baseline and never moves those
-existing streams. Duplicate, `change`, policy-change and endpoint-hotplug events
-do not migrate active streams. Alpha 6 keeps existing-stream movement outside the
-broker and outside policy enforcement: the user selects one currently published
-stream and one endpoint in a separate confirmation dialog. C11 creates a fresh
-opaque cohort, requires the exact original endpoint and acknowledgement, repeats
-preflight, and returns a dedicated receipt. No persistent rule is created.
+## Contributing & Governance
 
-`make install` stages a hardened systemd user unit but does not enable or start
-it. The current source candidate and QML module were not installed, enabled or
-run against live Audio or a live GoXLR provider. Existing-stream movement and
-level-control transactions were exercised only through the compile-time test
-`pactl` override; no live stream, volume, mute, profile or port state was
-changed. Fixtures cover device and stream controls, playback and recording
-moves, card profiles, output/input ports, typed availability, owner separation,
-preflight refusal, stale cohorts, wrong originals, target drift, malformed and
-bounded inventories, timeout, false backend success, target or identity loss,
-unavailable verification or restoration, external restoration, immediate and
-intervening third values, verified rollback, failed rollback, exact aggregate
-limits and parent/descendant process termination.
-Policy receipts still describe policy
-persistence only and therefore continue to report `routingApplied=false`.
-Settings obtains broker runtime state through
-`audio broker-status`, which sends one fixed read-only request to the broker's
-mode-0600 AF_UNIX socket in an owner-mode-0700 runtime directory. The C11 client
-rejects stale sockets, wrong ownership or modes, timeouts and noncanonical
-responses before the Qt adapter receives a typed contract. The independent `audio goxlr-status` bridge executes only
-`/usr/bin/synapse-goxlr` with fixed `provider-status --format json` arguments,
-bounds time and output, strictly decodes the provider v3 contract and emits the
-Settings-owned `synapse.settings.audio-goxlr-status/v2` projection. When status
-is inactive or fails, a separate fixed `inventory --format json` call may
-establish read-only attached/absent presence; neither path starts the provider.
-`plan-goxlr-control` and `set-goxlr-control` translate the Settings acknowledgement
-to `synapse-goxlr/popup-control/v1` only inside C11, accept only one of eleven
-fixed controls, and strictly translate provider plans and receipts. A missing
-adapter or inactive provider remains ordinary typed state.
+- Engineering invariants, boundary rules, and test gates are defined in [AGENTS.md](AGENTS.md).
+- Release and increment history is tracked in [CHANGELOG.md](CHANGELOG.md).
 
-Docker inventory from Alpha 1 remains optional and bounded. CLI and broker
-runtime dependencies are `libsynapse-core.so.0` and `json-c`; the optional GUI
-uses Qt 6 Core, Gui, Qml, Quick, Quick Controls, Widgets and Test at build time.
+## License
+
+First-party Synapse Settings source is licensed under the MIT License; see [LICENSE](LICENSE) and [docs/LICENSE-AUTHORITY.md](docs/LICENSE-AUTHORITY.md). Third-party libraries, protocols (including `system/protocols/wlr-output-management-unstable-v1.xml`), and external executables retain their own licenses and notices.

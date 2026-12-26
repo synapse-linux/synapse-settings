@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "synapse.settings.display.outputs.inventory/v1",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema", "available", "reason", "protocolVersion", "items"],
+  "properties": {
+    "schema": {"const": "synapse.settings.display.outputs.inventory/v1"},
+    "available": {"type": "boolean"},
+    "reason": {"enum": ["none", "provider-unavailable", "session-unavailable", "access-denied", "unsupported-provider", "backend-error", "protocol-error", "limit-exceeded", "identity-unavailable", "state-conflict", "timeout", "no-devices"]},
+    "protocolVersion": {"type": "integer", "minimum": 0, "maximum": 4},
+    "items": {"type": "array", "maxItems": 8, "items": {"$ref": "#/$defs/head"}}
+  },
+  "allOf": [
+    {"if": {"properties": {"available": {"const": true}}},
+     "then": {"properties": {"reason": {"const": "none"}, "protocolVersion": {"minimum": 1}, "items": {"minItems": 1}}},
+     "else": {"properties": {"reason": {"not": {"const": "none"}}, "protocolVersion": {"const": 0}, "items": {"maxItems": 0}}}},
+    {"if": {"properties": {"protocolVersion": {"maximum": 3}}},
+     "then": {"properties": {"items": {"items": {"properties": {"adaptiveSync": {"type": "null"}}}}}}}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "coordinate": {"type": ["integer", "null"], "minimum": -2147483648, "maximum": 2147483647},
+    "mode": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "width", "height", "refreshMilliHz", "preferred"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "width": {"type": ["integer", "null"], "minimum": 1, "maximum": 65535},
+        "height": {"type": ["integer", "null"], "minimum": 1, "maximum": 65535},
+        "refreshMilliHz": {"type": ["integer", "null"], "minimum": 1, "maximum": 2000000},
+        "preferred": {"type": "boolean"}
+      },
+      "oneOf": [
+        {"properties": {"width": {"type": "null"}, "height": {"type": "null"}}},
+        {"properties": {"width": {"type": "integer"}, "height": {"type": "integer"}}}
+      ]
+    },
+    "head": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "label", "enabled", "currentModeId", "x", "y", "transform", "scale256", "adaptiveSync", "modes"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "label": {"type": "string", "pattern": "^[A-Za-z0-9-]{1,63}$"},
+        "enabled": {"type": "boolean"},
+        "currentModeId": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+        "x": {"$ref": "#/$defs/coordinate"}, "y": {"$ref": "#/$defs/coordinate"},
+        "transform": {"type": ["integer", "null"], "minimum": 0, "maximum": 7},
+        "scale256": {"type": ["integer", "null"], "minimum": 1, "maximum": 8192},
+        "adaptiveSync": {"type": ["boolean", "null"]},
+        "modes": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/mode"}}
+      },
+      "allOf": [
+        {"oneOf": [
+          {"properties": {"x": {"type": "null"}, "y": {"type": "null"}}},
+          {"properties": {"x": {"type": "integer"}, "y": {"type": "integer"}}}
+        ]},
+        {"if": {"properties": {"enabled": {"const": false}}}, "then": {"properties": {
+          "currentModeId": {"type": "null"}, "x": {"type": "null"}, "y": {"type": "null"},
+          "transform": {"type": "null"}, "scale256": {"type": "null"}, "adaptiveSync": {"type": "null"}
+        }}}
+      ]
+    }
+  }
+}

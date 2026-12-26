@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://synapse.invalid/schemas/settings/sections-v3.schema.json",
+  "title": "Synapse Settings registered sections v3",
+  "description": "Static presentation registration only. available is not module installation, provider readiness, permission or successful application.",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema", "sections"],
+  "properties": {
+    "schema": {"const": "synapse.settings.sections/v3"},
+    "sections": {
+      "type": "array", "minItems": 7, "maxItems": 7,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "title", "icon", "available", "lazy"],
+        "properties": {
+          "id": {"enum": ["layers", "audio", "input", "themes", "bluetooth", "display", "power"]},
+          "title": {"type": "string", "minLength": 1, "maxLength": 64},
+          "icon": {"type": "string", "minLength": 1, "maxLength": 64},
+          "available": {"const": true}, "lazy": {"const": true}
+        }
+      },
+      "allOf": [
+        {"prefixItems": [
+          {"properties": {"id": {"const": "layers"}}},
+          {"properties": {"id": {"const": "audio"}}},
+          {"properties": {"id": {"const": "input"}}},
+          {"properties": {"id": {"const": "themes"}}},
+          {"properties": {"id": {"const": "bluetooth"}}},
+          {"properties": {"id": {"const": "display"}}},
+          {"properties": {"id": {"const": "power"}}}
+        ]}
+      ]
+    }
+  }
+}

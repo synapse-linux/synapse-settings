@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: MIT
+[[section-technical-risks]]
+== Risks and Technical Debt
+
+[cols="1,3,1,1,2,4,2",options="header"]
+|===
+|# |Item |Type |Impact |Likelihood / Priority |Mitigation & Open Gate |Reference
+
+|1
+|Incomplete GUI translations: 62 of 64 pinned locale catalogues contain
+ explicit `unfinished` English fallback entries (only `en_US` and `it_IT` are
+ authored).
+|Debt
+|Medium
+|Known / Medium
+|Keep `unfinished` markers explicit and validated by `localization-run.py` and
+ `system/test-source.py` so coverage is never overstated; author additional
+ locale catalogues incrementally without breaking 64-locale parity.
+|link:../../audio-surface.md[audio-surface.md],
+ link:../../system-controls.md[system-controls.md]
+
+|2
+|Display monitor layout, resolution, scale, refresh, mirror, HDR/ICC, and
+ DDC/CI configuration are intentionally disabled (read-only Wayland inventory
+ only).
+|Risk / Debt
+|Medium
+|Known / High
+|Studied compositor pin stubs `zwlr_output_configuration_v1.test` and may
+ schedule reloads before `apply`; keep mutations disabled until provider
+ semantics and a GUI-independent timed restore/recovery gate are implemented
+ and qualified.
+|link:../../display-outputs.md[display-outputs.md], ADR-0004
+
+|3
+|Source-candidate / manual-overlay gap vs. canonical Pacman package cohort,
+ plus workstation linker `ISA needed` up to `x86-64-v4` observed on
+ `system-controls`.
+|Risk
+|High
+|High / High
+|Do not install or promote local workstation artifacts to live targets; add
+ source-defined baseline ISA notes / clean baseline-toolchain builds, verify
+ QEMU baseline closure, and package through `synapse-pkgbuilds/synapse-settings`.
+|link:../../system-controls.md[system-controls.md],
+ link:../../audio-goxlr-native-integration.md[audio-goxlr-native-integration.md]
+
+|4
+|Optional DankShell / Synapse OS shell presentation integration lives on
+ separate worktrees (`synapse-os-system-tabs`, `feature/dankshell-ui-reuse-20260920`)
+ and lacks a full shared Synapse graphical plugin discovery/manifest contract.
+|Debt
+|Medium
+|Medium / Medium
+|Keep `Synapse.Settings.Audio` and `Synapse.Settings.System` free of
+ Quickshell imports, retain explicit versioned surface APIs
+ (`synapse.settings.*.surface/v1`), and qualify shell host integration and
+ multi-monitor / existing-instance activation as a separate gated workstream.
+|link:../../audio-surface.md[audio-surface.md],
+ link:../../../AGENTS.md[AGENTS.md]
+
+|5
+|Device-specific physical acceptance is unverified: real BlueZ (including
+ `RegisterAgent` default-queue fallback and concurrent agents), real PipeWire
+ audibility/profiles, live GoXLR USB hardware, real `/dev/rfkill`/sysfs
+ permissions, live Wayland compositors, and native Quickshell rendering.
+|Risk
+|High
+|Medium / High
+|Maintain explicit offline-only scope statements in all receipts and docs; run
+ dedicated read-only target provider inventory (verifying no conflicting
+ PPD/TLP/tuned or Bluetooth agents) and physical hardware acceptance prior to
+ live deployment or broker enablement.
+|link:../../bluetooth-pairing.md[bluetooth-pairing.md],
+ link:../../audio-goxlr-native-integration.md[audio-goxlr-native-integration.md]
+
+|6
+|Bluetooth pairing enforces `PR_SET_DUMPABLE=0`, disabling LeakSanitizer
+ (`detect_leaks=0`) on the pairing flow; retained Audio/System QML views also
+ have unmeasured target memory/GPU cost.
+|Debt
+|Low
+|Known / Medium
+|Retain ASan/UBSan on pairing and full LSan on the 143 non-secret System C
+ tests without weakening dump protection; profile target memory/GPU impact
+ during native graphical acceptance.
+|link:../../system-controls.md[system-controls.md],
+ link:../../audio-surface.md[audio-surface.md]
+
+|7
+|Historical Settings Clang, sanitizer, analyzer, and reproducibility receipts
+ were not renewed during the 2026-09-19 GCC integration closure run (only
+ GoXLR renewed its full Clang/sanitizer/analyzer/reproducibility suite).
+|Debt
+|Medium
+|Known / Medium
+|Re-run the full Settings Clang, ASan/UBSan, static analyzer, and multi-dir
+ reproducibility suite on the merged Audio + System cohort before promoting off
+ feature branches to `develop` or packaging.
+|link:../../audio-goxlr-native-integration.md[audio-goxlr-native-integration.md]
+|===

@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "synapse.settings.bluetooth.scan.cancel/v1",
+  "title": "Canonical one-record cancellation on the owned anonymous descriptor; see bluetooth-scan.md for exact bytes and EOF",
+  "const": {"schema": "synapse.settings.bluetooth.scan.cancel/v1"}
+}

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "synapse.settings.system.inventory/v1",
+  "type": "object",
+  "required": ["schema", "domain", "available", "reason", "revision", "holds", "items"],
+  "properties": {
+    "schema": {"const": "synapse.settings.system.inventory/v1"},
+    "domain": {"enum": ["bluetooth", "display", "power"]},
+    "available": {"type": "boolean"},
+    "reason": {"enum": ["none", "provider-unavailable", "unsupported-provider", "backend-error", "limit-exceeded", "no-devices", "profile-held", "session-unavailable"]},
+    "revision": {"type": "string", "pattern": "^(?:[0-9a-f]{64})?$"},
+    "holds": {"type": "integer", "minimum": 0, "maximum": 32},
+    "items": {
+      "type": "array", "maxItems": 48,
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "label", "state", "level", "writable"],
+        "allOf": [{"if": {"required": ["scanAvailable"], "properties": {"scanAvailable": {"const": true}}}, "then": {"required": ["discovering"], "properties": {"kind": {"const": "adapter"}, "state": {"const": "on"}}}},
+                  {"if": {"required": ["discovering"]}, "then": {"properties": {"kind": {"const": "adapter"}}}},
+                  {"if": {"required": ["forgettable"], "properties": {"forgettable": {"const": true}}},
+                   "then": {"properties": {"kind": {"const": "device"}}}},
+                  {"if": {"anyOf": [{"required": ["blocked"]}, {"required": ["blockControls"]}]}, "then": {"properties": {"kind": {"const": "device"}}}},
+                  {"if": {"required": ["blockControls"], "properties": {"blockControls": {"minItems": 1}}}, "then": {"required": ["blocked"],
+                    "if": {"properties": {"blocked": {"const": true}}}, "then": {"properties": {"blockControls": {"items": {"const": "unblock"}}}}, "else": {"properties": {"blockControls": {"items": {"const": "block"}}}}}}],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "kind": {"enum": ["adapter", "device", "backlight", "profile"]},
+          "label": {"type": "string", "minLength": 1, "maxLength": 255},
+          "state": {"enum": ["on", "off", "paired", "connected", "unpaired", "active", "available"]},
+          "level": {"type": "integer", "minimum": 0, "maximum": 100},
+          "writable": {"type": "boolean"},
+          "pairable": {"type": "boolean"},
+          "forgettable": {"type": "boolean"},
+          "scanAvailable": {"type": "boolean"},
+          "discovering": {"type": "boolean"},
+          "trusted": {"type": "boolean"},
+          "blocked": {"type": "boolean"},
+          "blockControls": {"type": "array", "maxItems": 1, "uniqueItems": true, "items": {"enum": ["block", "unblock"]}},
+          "radioState": {"enum": ["unknown", "on", "off", "off-enabling", "on-disabling", "off-blocked"]},
+          "controls": {"type": "array", "maxItems": 2, "uniqueItems": true, "items": {"enum": ["connect", "disconnect", "trust", "untrust", "radio-on", "radio-off"]}}
+        }
+      }
+    }
+  },
+  "allOf": [
+    {"if": {"properties": {"available": {"const": false}}}, "then": {"properties": {"items": {"maxItems": 0}, "revision": {"const": ""}}}, "else": {"properties": {"items": {"minItems": 1}, "revision": {"pattern": "^[0-9a-f]{64}$"}}}},
+    {"if": {"properties": {"domain": {"const": "display"}}}, "then": {"properties": {"items": {"maxItems": 8, "items": {"properties": {"kind": {"const": "backlight"}}}}}}},
+    {"if": {"properties": {"domain": {"const": "power"}}}, "then": {"properties": {"items": {"maxItems": 3, "items": {"properties": {"kind": {"const": "profile"}}}}}}},
+    {"if": {"properties": {"domain": {"const": "bluetooth"}}}, "then": {"properties": {"items": {"items": {"properties": {"kind": {"enum": ["adapter", "device"]}}}}}}}
+  ]
+}
