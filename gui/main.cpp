@@ -161,6 +161,12 @@ int main(int argc, char **argv) {
       QStringLiteral(
           "Managed GUI locale (unavailable catalogs fall back to en_US)."),
       QStringLiteral("locale"));
+  const QCommandLineOption sectionOption(
+      QStringLiteral("section"),
+      QStringLiteral(
+          "Initial settings section (audio, network, session, scheduler, desktop)."),
+      QStringLiteral("section"),
+      QStringLiteral("audio"));
   const QCommandLineOption testExitOption(
       QStringLiteral("test-exit-after-load"),
       QStringLiteral("Exit after one validated Audio publication."));
@@ -180,10 +186,20 @@ int main(int argc, char **argv) {
       QStringLiteral("test-settle-delay"),
       QStringLiteral("Bounded presentation settle delay in milliseconds."),
       QStringLiteral("milliseconds"));
-  parser.addOptions({localeOption, testExitOption, testTimeoutOption,
-                     testSizeOption, testScreenshotOption,
+  parser.addOptions({localeOption, sectionOption, testExitOption,
+                     testTimeoutOption, testSizeOption, testScreenshotOption,
                      testSettleDelayOption});
   parser.process(application);
+
+  const QString initialSection = parser.value(sectionOption);
+  const QStringList allowedSections = {
+      QStringLiteral("audio"), QStringLiteral("network"),
+      QStringLiteral("session"), QStringLiteral("scheduler"),
+      QStringLiteral("desktop")};
+  if (!allowedSections.contains(initialSection)) {
+    qCritical("synapse-settings-gui: invalid --section value");
+    return 2;
+  }
 
   const bool testExit = parser.isSet(testExitOption);
   int testTimeout = 0;
@@ -251,7 +267,16 @@ int main(int argc, char **argv) {
        {QStringLiteral("networkAdapter"), QVariant::fromValue(&networkAdapter)},
        {QStringLiteral("sessionNetworkAdapter"), QVariant::fromValue(&sessionNetworkAdapter)},
        {QStringLiteral("schedulerAdapter"), QVariant::fromValue(&schedulerAdapter)},
-       {QStringLiteral("desktopAdapter"), QVariant::fromValue(&desktopAdapter)}});
+       {QStringLiteral("desktopAdapter"), QVariant::fromValue(&desktopAdapter)},
+       {QStringLiteral("activeSection"), initialSection}});
+  if (initialSection == QStringLiteral("network"))
+    QTimer::singleShot(0, &networkAdapter, &SynapseNetworkAdapter::refresh);
+  else if (initialSection == QStringLiteral("session"))
+    QTimer::singleShot(0, &sessionNetworkAdapter, &SynapseSessionNetworkAdapter::refresh);
+  else if (initialSection == QStringLiteral("scheduler"))
+    QTimer::singleShot(0, &schedulerAdapter, &SynapseSchedulerAdapter::refresh);
+  else if (initialSection == QStringLiteral("desktop"))
+    QTimer::singleShot(0, &desktopAdapter, &SynapseDesktopAdapter::refresh);
   if (!QFile::exists(QStringLiteral(":/qml/Main.qml"))) {
     qCritical("synapse-settings-gui: embedded QML unavailable");
     return 3;
