@@ -12,8 +12,8 @@ This document is the technical specification and arc42 appendix companion for [A
 | VPN discovery (NM D-Bus + kernel `wg*`/`tun*`/`tap*`/`tailscale*`/`ppp*`) | **Implemented & Tested** | Read-only `sd-bus` (`auto_start=0`) + `getifaddrs`/sysfs | `dbus-run-session` fake NM + synthetic sysfs hooks |
 | Thunderbolt discovery (`thunderbolt*`/`tb*`/`bridge*`, link-local peer + zone ID, MTU `1280..65535`) | **Implemented & Tested** | Read-only `getifaddrs`/sysfs + strict parser | Synthetic sysfs hooks + IPv4/IPv6 zone-ID negatives |
 | Tor SOCKS5h probe (`127.0.0.1`/`::1`), `ATYP = 0x03`, RFC 1929 `IsolateSOCKSAuth`, `.onion` exclusivity, LAN/mDNS/loopback block | **Implemented & Tested** | Real TCP RFC 1928/1929 probe + C11 destination guard + `execv` proxy env | Live local mock SOCKS5 server in `tests/session-network-run.py` |
-| Typed Qt6 bridge (`SynapseSessionNetworkAdapter`) | **Implemented & Tested** | C++17 Qt6 (`gui/session_network_adapter.{h,cpp}`) | Qt6 `QTest` (`tests/test_session_network_adapter.cpp`) |
-| Kernel-level packet confinement (`ip netns` / `cgroupv2` + `fwmark` policy tables + `nftables` kill-switch) | **Planned (Phase 2)** | Privileged helper (`CAP_NET_ADMIN` / `CAP_BPF`) | Not yet implemented; Phase 1 reports `kernelEnforced: false` honestly |
+| Typed Qt6 bridge (`SynapseSessionNetworkAdapter`) & presentation QML (`SessionNetworkSection.qml`) | **Implemented & Tested** | C++17 Qt6 + QML (`gui/session_network_adapter.{h,cpp}`, `gui/qml/SessionNetworkSection.qml`) | Qt6 `QTest`, `qmllint --max-warnings 0`, `qmltestrunner` (`QT_QPA_PLATFORM=offscreen`) |
+| Kernel-level packet confinement (`synapse-session-net-helper`: `cgroupv2` + `fwmark` isolated tables `52000..52999` + `blackhole` + `nftables` kill-switch) | **Implemented & Offline-Tested (live root/target qualification pending)** | Separate C11 helper (`src/session_net_helper.c`, `CAP_NET_ADMIN` checked via `CapEff`, anti-TOCTOU `planSha256`, `--ack`) | `tests/session-net-helper-run.py` (stub `ip`/`nft` `execv`, ASan/UBSan, `gcc -fanalyzer`, `clang -Werror`, ISA baseline) |
 
 ## 2. Profile Kinds & Validation Invariants
 

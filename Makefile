@@ -90,6 +90,8 @@ SOURCES := src/synapse_settings.c src/scheduler.c src/network.c src/session_netw
 BROKER_SOURCES := src/audio_broker.c $(AUDIO_SOURCES) $(ISA_NOTE_SOURCE)
 BINARY := $(BUILD_DIR)/synapse-settings
 TEST_BINARY := $(BUILD_DIR)/synapse-settings-test
+SNET_HELPER_BINARY := $(BUILD_DIR)/synapse-session-net-helper
+SNET_HELPER_TEST_BINARY := $(BUILD_DIR)/synapse-session-net-helper-test
 BROKER_BINARY := $(BUILD_DIR)/synapse-audio-route-broker
 BROKER_TEST_BINARY := $(BUILD_DIR)/synapse-audio-route-broker-test
 GUI_BINARY := $(BUILD_DIR)/synapse-settings-gui
@@ -161,7 +163,7 @@ ifeq ($(GUI_ENABLED),1)
 ALL_TARGETS += $(GUI_BINARY) $(GUI_PLUGIN)
 endif
 
-.PHONY: all cli broker gui qml-plugin qml-module clean test test-audio-units test-scheduler test-network test-session-network test-gui test-install test-all install license-check
+.PHONY: all cli broker gui qml-plugin qml-module clean test test-audio-units test-scheduler test-network test-session-network test-session-net-helper test-gui test-install test-all install license-check
 all: $(ALL_TARGETS)
 cli: $(BINARY)
 broker: $(BROKER_BINARY)
@@ -420,6 +422,21 @@ ifeq ($(GUI_ENABLED),1)
 	"$(QMLLINT)" --max-warnings 0 gui/qml/SessionNetworkSection.qml tests/qml/tst_session_network.qml
 	QT_QPA_PLATFORM=offscreen "$(QMLTESTRUNNER)" -input tests/qml/tst_session_network.qml
 endif
+
+$(SNET_HELPER_BINARY): src/session_net_helper.c $(ISA_NOTE_SOURCE) $(ISA_NOTE_SCRIPT) | $(BUILD_DIR)
+	$(CC) $(BASE_CPPFLAGS) $(CPPFLAGS) $(BASE_CFLAGS) $(CFLAGS) $(REPRO_FLAGS) \
+		$(JSON_C_CFLAGS) $(CRYPTO_CFLAGS) -o "$@" \
+		src/session_net_helper.c $(ISA_NOTE_SOURCE) \
+		$(BASE_LDFLAGS) $(ISA_NOTE_LDFLAGS) $(LDFLAGS) $(JSON_C_LIBS) $(CRYPTO_LIBS) $(LDLIBS)
+
+$(SNET_HELPER_TEST_BINARY): src/session_net_helper.c $(ISA_NOTE_SOURCE) $(ISA_NOTE_SCRIPT) | $(BUILD_DIR)
+	$(CC) $(BASE_CPPFLAGS) $(CPPFLAGS) -DSYNAPSE_SETTINGS_TEST_HOOKS=1 \
+		$(BASE_CFLAGS) $(CFLAGS) $(REPRO_FLAGS) $(JSON_C_CFLAGS) $(CRYPTO_CFLAGS) -o "$@" \
+		src/session_net_helper.c $(ISA_NOTE_SOURCE) \
+		$(BASE_LDFLAGS) $(ISA_NOTE_LDFLAGS) $(LDFLAGS) $(JSON_C_LIBS) $(CRYPTO_LIBS) $(LDLIBS)
+
+test-session-net-helper: $(SNET_HELPER_TEST_BINARY)
+	python3 -B tests/session-net-helper-run.py --helper-bin "$(abspath $(SNET_HELPER_TEST_BINARY))" -v
 
 $(THEME_TEST_BINARY): tests/test_theme.cpp gui/theme.cpp gui/theme.h \
 		$(BUILD_DIR)/moc_theme.cpp $(THEME_TEST_MOC) | $(BUILD_DIR)
