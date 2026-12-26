@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: MIT
+[[section-building-block-view]]
+== Building Block View
+
+=== Level 1 — Whitebox Overall System
+
+Synapse Settings separates presentation, thin typed Qt adapters, and
+authoritative C11 execution into six runtime containers plus one user-private
+policy file. No lower layer delegates authority upward.
+
+.C4 Level 2 — Container decomposition of Synapse Settings
+image::../../c4/images/02-containers.svg[C4 Container diagram for Synapse Settings,width=760]
+
+[cols="2,4,3",options="header"]
+|===
+|Building Block |Responsibility |Key Interfaces
+
+|`synapse-settings` (C11 CLI Core)
+|Primary headless authority: `sections/v3` registry, layer/Docker inventory,
+ PipeWire-Pulse inventory and guarded transactions, Audio route policy store
+ and resolution, read-only broker status client, GoXLR status/presence/popup
+ mediation, and ownership-verified `execv` dispatch for `system` subcommands.
+|CLI (`--format text\|json`), `schemas/*.schema.json`, `/usr/bin/pactl`,
+ `/usr/bin/synapse-goxlr`, broker `AF_UNIX` socket, `system-controls`
+
+|`synapse-audio-route-broker` (C11 User Process)
+|Independent post-baseline new-stream routing enforcer. Subscribes to
+ PipeWire-Pulse `new` stream events, resolves canonical executable rules,
+ executes verified single-stream moves with compensation, and serves read-only
+ `status-v1` over an owner-private `AF_UNIX` socket. Omits profile/port and
+ GoXLR code entirely.
+|`--probe`, `--foreground`, `$XDG_RUNTIME_DIR/synapse/audio-route-broker-v1.sock`,
+ `data/synapse-audio-route-broker.service`
+
+|`system-controls` (C11 CMake Helper)
+|Headless authority under `/usr/lib/synapse-settings/system-controls` for
+ Bluetooth (BlueZ inventory, interruptible 5 s scan, ephemeral `KeyboardDisplay`
+ pairing agent + `SBP1` fd, connect/trust/radio, forget, block/unblock,
+ `/dev/rfkill`), Display (logind backlight + read-only `zwlr_output_manager_v1`
+ outputs), and Power (PowerProfiles + `BatteryAware` + read-only UPower
+ batteries).
+|Dispatched via `synapse-settings system ...`, `system/*.schema.json`,
+ `sd-bus`, `/dev/rfkill`, `libwayland-client`
+
+|`synapse-settings-gui` (Standalone Qt 6 Host)
+|Standalone desktop window hosting `AudioSettings`, `AudioAdapter`, 64 embedded
+ locale catalogues, and `SettingsTheme` (strict live-reloading
+ `synapse.theme.current/v3` client without `PATH` lookup).
+|Fixed sibling or `/usr/bin/synapse-settings`, fixed `synapse-theme`, Qt Quick
+ over `QQuickStyle::Basic`
+
+|`Synapse.Settings.Audio 1.0` (Qt 6 QML Module)
+|Reusable plugin (`libsynapse_settings_audio_qml.so`) exporting the
+ engine-owned `AudioBackend` singleton, `AudioSettings`, `AudioSettingsSection`
+ (with six eager internal retained views), `AudioShellHost`, `AudioPopupHost`,
+ and Synapse-owned UI controls.
+|Fixed `/usr/bin/synapse-settings`, `/usr/bin/synapse-goxlr gui`, surface API
+ `synapse.settings.audio.surface/v1` & `popup/v1`
+
+|`Synapse.Settings.System 1.0` (Qt 6 QML Module)
+|Optional CMake-built plugin (`libsynapse_settings_system_qml.so`) exporting
+ `SystemSection`, `SystemPairingCard`, `SystemStrings`, and `BluetoothPairing`
+ for Bluetooth, Display, and Power tabs, validated against frozen
+ `system/manifest.json`.
+|Fixed `/usr/bin/synapse-settings system ...`, `SBP1` fd, `scan-cancel/v1` fd,
+ surface API `synapse.settings.system.surface/v1`
+|===
+
+=== Level 2 — Internal Decomposition of Core Modules
+
+==== C11 Audio & Settings Core (`src/`)
+
+[cols="2,5",options="header"]
+|===
+|Translation Unit |Responsibility
+
+|`src/synapse_settings.c`
+|CLI entry point, `sections/v3` registry, read-only `pacman`/layer/Docker
+ inventory, and `system` helper stat/ownership/mode verification + `execv`.
+
+|`src/audio.c`
+|Base PipeWire-Pulse inventory v2, opaque endpoint/card/stream tokens,
+ `/proc/PID` same-UID pinning, strict pre-`json-c` UTF-8/JSON validation,
+ guarded default-device and existing-stream move transactions, and the finite
+ process-group command runner.
+
+|`src/audio_control.c`
+|Independent one-target volume (`0–100%`, original up to `999%`) and mute
+ planning, double preflight, postflight, and guarded exact-original
+ compensation.
+
+|`src/audio_profile_port.c`
+|Separate card-profile and physical endpoint-port inventory (`<= 32` cards,
+ `64` outputs, `64` raw inputs including validated-before-exclusion monitors,
+ `512` profiles, `512` ports), owner-scoped tokens, and guarded selection
+ transactions (`SYNAPSE_SETTINGS_WITH_PROFILE_PORT`; excluded from broker).
+
+|`src/audio_policy.c`
+|Mode-`0600` atomic canonical JSON policy store (max 128 rules) and per-direction
+ deterministic resolution (exact executable > longest directory > default).
+
+|`src/audio_broker_status.c` & `src/audio_broker.c`
+|Bounded `AF_UNIX` `status-v1` client/server with mode-`0700`/`0600` checks,
+ advisory startup lock, `SO_PEERCRED`, and post-baseline `pactl subscribe` loop.
+
+|`src/audio_goxlr_status.c`
+|Settings-only GoXLR bridge (`SYNAPSE_SETTINGS_WITH_GOXLR_STATUS`): strict
+ `provider-status/v3` → Settings v2 projection, post-inactive read-only
+ `inventory` probe, and eleven-control popup plan/apply translator.
+
+|`src/x86_64_baseline_note.{c,ld}`
+|Source-defined GNU ELF property note locking `ISA needed` and `ISA used` to
+ `x86-64-baseline` across all four Audio Makefile production binaries.
+|===
+
+==== C11 System Controls Helper (`system/`)
+
+[cols="2,5",options="header"]
+|===
+|Translation Unit |Responsibility
+
+|`system/core.c`
+|CLI dispatcher, opaque SHA-256 plan tokens, BlueZ inventory/controls/forget/
+ block/interruptible scan, logind backlight, and manual PowerProfiles control.
+
+|`system/pairing.c`
+|Ephemeral `KeyboardDisplay` D-Bus pairing agent (`<= 120 s`), protected `SBP1`
+ prompt channel (`SO_PEERCRED` PID/parent verification), `sd_bus_message_sensitive`,
+ and `PR_SET_DUMPABLE=0`.
+
+|`system/rfkill.c`
+|Independent `/dev/rfkill` + `openat2` sysfs Bluetooth switch inventory and
+ single-index `RFKILL_OP_CHANGE` software unblock (hardware blocks read-only).
+
+|`system/outputs.c`
+|Read-only Wayland `zwlr_output_manager_v1` (v1–v4) inventory using generated
+ client bindings; contains zero configuration/test/apply calls.
+
+|`system/power.c` & `system/batteries.c`
+|Explicit PowerProfiles diagnostics & hold-gated `BatteryAware` toggle
+ (`power.c`), plus separate read-only UPower physical battery inventory
+ excluding `GetDisplayDevice` and UPS/peripherals (`batteries.c`).
+|===
+
+==== Private Qt Adapter & Retained QML Boundaries (`gui/` & `system/`)
+
+* **Audio Qt boundary:** `gui/audio_contracts.{h,cpp}` (DTOs and strict lexical
+  decoders), `gui/audio_command.{h,cpp}` (finite async `QProcess` runner with
+  allowlisted env, `PDEATHSIG`, whole-PGID cleanup), `gui/audio_adapter.{h,cpp}`
+  (single-flight coordinator, native path choosers, atomic cohort publication),
+  `gui/theme.{h,cpp}` (standalone `synapse.theme.current/v3`), and
+  `gui/localization.{h,cpp}` (64 embedded `.qm` catalogues).
+* **Retained Audio QML:** `AudioSettingsSection.qml` owns navigation, opaque
+  selection, scroll/focus bookkeeping, and confirmation dialogs, eagerly
+  instantiating six internal views (`AudioDeviceDetail`, `AudioDeviceList`,
+  `AudioApplicationMixer`, `AudioAdvancedGoXLR`, `AudioAdvancedRouting`,
+  `AudioPortList`).
+* **System Qt boundary:** `system/bridge.{h,cpp}` (reusing `gui/audio_command.cpp`),
+  `system/pair_bridge.{h,cpp}` + `system/pair_command.{h,cpp}` (`SBP1` channel +
+  process non-dumpable latch on first pairing apply), `system/scan_command.{h,cpp}`
+  (non-secret `scan-cancel/v1` fd), and `system/outputs_command.{h,cpp}`.

@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: MIT
+[[section-appendices]]
+== Appendices
+
+All supporting technical, domain-contract, provenance, qualification, and
+governance documents outside the 12 core arc42 sections are indexed below. The
+standalone end-user manual is linked directly from
+link:../../../README.md[README.md] alongside this architecture documentation
+(and cross-referenced here for convenience:
+link:../../usermanual/index.adoc[User Manual]).
+
+=== Appendix A — Audio & Surface Specifications
+
+[cols="1,3,5",options="header"]
+|===
+|ID |Document |Purpose
+
+|A1
+|link:../../architecture.md[Legacy Architecture Reference (`docs/architecture.md`)]
+|Detailed C11/Qt private module boundary reference covering Alpha 1 through
+ Alpha 11 audio internals, process-group runners, and theme reload semantics.
+
+|A2
+|link:../../audio-settings.md[Audio Settings Scope (`docs/audio-settings.md`)]
+|Increment-by-increment functional and transactional specification for Audio
+ Alpha 3 through Alpha 11 (defaults, broker, stream moves, volume/mute,
+ GoXLR, profiles/ports).
+
+|A3
+|link:../../audio-surface.md[Audio Presentation Surface (`docs/audio-surface.md`)]
+|Local integration revision 1 specification for retained Audio view composition,
+ `AudioSettings`/`AudioShellHost`/`AudioPopupHost` queries, and cooperating
+ host limits.
+
+|A4
+|link:../../json-contracts.md[JSON Contracts Catalog (`docs/json-contracts.md`)]
+|Complete registry of Audio and System JSON contract schemas, lexical
+ validation limits, opaque token formats, and version compatibility rules.
+|===
+
+=== Appendix B — System Controls Domain Specifications (`dev1`–`dev11`)
+
+[cols="1,3,5",options="header"]
+|===
+|ID |Document |Purpose
+
+|B1
+|link:../../system-controls.md[System Controls Overview (`docs/system-controls.md`)]
+|Master specification for the `system/` CMake subproject (`dev1`–`dev11`),
+ build/test commands, lifecycle, localization, ISA findings, and open promotion
+ gates.
+
+|B2
+|link:../../bluetooth-pairing.md[Bluetooth Outgoing Pairing (`docs/bluetooth-pairing.md`)]
+|Ephemeral `KeyboardDisplay` agent ownership, BlueZ 5.87 default-queue
+ behavior, `SBP1` descriptor protocol, and `PR_SET_DUMPABLE=0` secret handling.
+
+|B3
+|link:../../bluetooth-controls.md[Bluetooth Device & Radio Controls (`docs/bluetooth-controls.md`)]
+|Explicitly confirmed `connect`, `disconnect`, `trust`, `untrust`, `radio-on`,
+ and `radio-off` contracts, side effects, and software-model readback limits.
+
+|B4
+|link:../../bluetooth-forget.md[Bluetooth Explicit Device Removal (`docs/bluetooth-forget.md`)]
+|Destructive `RemoveDevice` plan/apply contract, absence verification, and
+ non-guarantee of durable key erasure.
+
+|B5
+|link:../../bluetooth-block.md[Bluetooth Device Block / Unblock (`docs/bluetooth-block.md`)]
+|Confirmed `Device1.Blocked` policy transaction, pairing eligibility refusal,
+ and separation from `rfkill` and `trust`.
+
+|B6
+|link:../../bluetooth-scan.md[Bluetooth Interruptible Discovery (`docs/bluetooth-scan.md`)]
+|Caller-scoped 5-second discovery, `scan-cancel/v1` non-secret pipe protocol,
+ multi-client `Discovering` semantics, and release uncertainty.
+
+|B7
+|link:../../bluetooth-rfkill.md[Bluetooth Radio Blocks & `/dev/rfkill` (`docs/bluetooth-rfkill.md`)]
+|Independent Linux v6.12 `/dev/rfkill` diagnostics, read-side `rfkill_sync`
+ disclosure, hard vs. soft block distinction, and single-index software unblock.
+
+|B8
+|link:../../display-outputs.md[Display Read-Only Wayland Inventory (`docs/display-outputs.md`)]
+|Explicit `zwlr_output_manager_v1` (v1–v4) read-only monitor inventory,
+ nullable field semantics, and rationale for keeping mode/layout mutation
+ disabled.
+
+|B9
+|link:../../power-provider.md[Power Provider & `BatteryAware` (`docs/power-provider.md`)]
+|Existing PowerProfiles diagnostics, degradation categories, hold-gated
+ `BatteryAware` toggle, and boundaries versus session idle/suspend automation.
+
+|B10
+|link:../../battery-inventory.md[UPower Read-Only Battery Inventory (`docs/battery-inventory.md`)]
+|Explicit physical battery inventory (`dev10`/`dev11`), `GetDisplayDevice`/UPS
+ exclusion, and distinction between unsupported vs. unknown charge-protection
+ thresholds.
+|===
+
+=== Appendix C — Qualification, Provenance & Governance
+
+[cols="1,3,5",options="header"]
+|===
+|ID |Document |Purpose
+
+|C1
+|link:../../audio-goxlr-native-integration.md[Audio / GoXLR Native Integration (`docs/audio-goxlr-native-integration.md`)]
+|Cross-project C-to-C fixture gate (`tests/goxlr-native-contract-run.py`, 29
+ cases), `settings-audio-goxlr-closure-20260919T211221Z` qualification record,
+ pinned SDK digest, and remaining release gates.
+
+|C2
+|link:../../LICENSE-AUTHORITY.md[MIT License Authority & Provenance (`docs/LICENSE-AUTHORITY.md`)]
+|First-party MIT licensing record, commit provenance review, and separate
+ third-party dependency notice obligations.
+
+|C3
+|link:../../../CHANGELOG.md[Changelog (`CHANGELOG.md`)]
+|Versioned release and increment history from `0.1.0-alpha.1` through
+ `1.1.0-alpha.1`.
+
+|C4
+|link:../../../AGENTS.md[Engineering & Agent Contract (`AGENTS.md`)]
+|Repository-local architectural invariants, transport boundaries, safety rules,
+ and mandatory qualification gates.
+|===

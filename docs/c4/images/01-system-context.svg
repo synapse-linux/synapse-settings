@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-label="C4 System Context diagram for Synapse Settings">
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .title { font: 700 18px 'Inter', 'DejaVu Sans', sans-serif; fill: #0f172a; }
+      .subtitle { font: 400 12px 'Inter', 'DejaVu Sans', sans-serif; fill: #475569; }
+      .box-sys { fill: #0f172a; stroke: #2563eb; stroke-width: 2; }
+      .box-ext { fill: #ffffff; stroke: #64748b; stroke-width: 1.5; }
+      .box-actor { fill: #eff6ff; stroke: #1d4ed8; stroke-width: 1.5; }
+      .lbl-dark { font: 700 13px 'Inter', 'DejaVu Sans', sans-serif; fill: #0f172a; }
+      .lbl-light { font: 700 14px 'Inter', 'DejaVu Sans', sans-serif; fill: #ffffff; }
+      .sub-dark { font: 400 11px 'Inter', 'DejaVu Sans', sans-serif; fill: #475569; }
+      .sub-light { font: 400 11px 'Inter', 'DejaVu Sans', sans-serif; fill: #cbd5e1; }
+      .tag { font: 600 10px 'Inter', 'DejaVu Sans', sans-serif; fill: #1d4ed8; }
+      .tag-light { font: 600 10px 'Inter', 'DejaVu Sans', sans-serif; fill: #93c5fd; }
+      .edge { stroke: #334155; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+      .edge-ro { stroke: #0d9488; stroke-width: 1.5; stroke-dasharray: 5 3; fill: none; marker-end: url(#arrow-ro); }
+      .edge-lbl { font: 500 10px 'Inter', 'DejaVu Sans', sans-serif; fill: #334155; }
+      .legend { font: 400 10.5px 'Inter', 'DejaVu Sans', sans-serif; fill: #475569; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arrow-ro" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0d9488"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" width="960" height="540" rx="8"/>
+  <text x="28" y="34" class="title">C4 Level 1 — System Context: Synapse Settings</text>
+  <text x="28" y="53" class="subtitle">Offline-qualified source candidate (Audio Alpha 11 + System dev11) — explicit authority boundaries</text>
+
+  <!-- Actors / Hosts (Top Row) -->
+  <rect x="115" y="78" width="270" height="72" rx="8" class="box-actor"/>
+  <text x="250" y="100" text-anchor="middle" class="tag">[Person]</text>
+  <text x="250" y="118" text-anchor="middle" class="lbl-dark">Desktop User / Operator</text>
+  <text x="250" y="135" text-anchor="middle" class="sub-dark">CLI (en_US) or Qt Quick GUI (64 locales)</text>
+
+  <rect x="575" y="78" width="270" height="72" rx="8" class="box-ext"/>
+  <text x="710" y="100" text-anchor="middle" class="tag">[External Host]</text>
+  <text x="710" y="118" text-anchor="middle" class="lbl-dark">Synapse Desktop Shell</text>
+  <text x="710" y="135" text-anchor="middle" class="sub-dark">Loads QML modules &amp; injects theme tokens</text>
+
+  <!-- Central System -->
+  <rect x="285" y="205" width="390" height="106" rx="10" class="box-sys"/>
+  <text x="480" y="227" text-anchor="middle" class="tag-light">[Software System — MIT First-Party]</text>
+  <text x="480" y="248" text-anchor="middle" class="lbl-light">Synapse Settings</text>
+  <text x="480" y="268" text-anchor="middle" class="sub-light">C11 CLI core, new-stream Audio broker, C11 system-controls</text>
+  <text x="480" y="285" text-anchor="middle" class="sub-light">helper, standalone GUI &amp; reusable Qt 6 QML modules</text>
+  <text x="480" y="301" text-anchor="middle" class="sub-light">Zero shell invocation; opaque IDs; double-preflight guards</text>
+
+  <!-- External Systems (Bottom Row) -->
+  <rect x="24" y="384" width="174" height="96" rx="8" class="box-ext"/>
+  <text x="111" y="404" text-anchor="middle" class="tag">[Session Audio]</text>
+  <text x="111" y="422" text-anchor="middle" class="lbl-dark">PipeWire-Pulse</text>
+  <text x="111" y="440" text-anchor="middle" class="sub-dark">Fixed /usr/bin/pactl</text>
+  <text x="111" y="456" text-anchor="middle" class="sub-dark">Outputs, inputs, streams,</text>
+  <text x="111" y="470" text-anchor="middle" class="sub-dark">profiles &amp; ports</text>
+
+  <rect x="210" y="384" width="174" height="96" rx="8" class="box-ext"/>
+  <text x="297" y="404" text-anchor="middle" class="tag">[USB Mixer Provider]</text>
+  <text x="297" y="422" text-anchor="middle" class="lbl-dark">Synapse GoXLR</text>
+  <text x="297" y="440" text-anchor="middle" class="sub-dark">Fixed /usr/bin/synapse-goxlr</text>
+  <text x="297" y="456" text-anchor="middle" class="sub-dark">provider-status/v3 &amp; 11</text>
+  <text x="297" y="470" text-anchor="middle" class="sub-dark">popup controls (no autostart)</text>
+
+  <rect x="396" y="384" width="174" height="96" rx="8" class="box-ext"/>
+  <text x="483" y="404" text-anchor="middle" class="tag">[System D-Bus]</text>
+  <text x="483" y="422" text-anchor="middle" class="lbl-dark">BlueZ / logind /</text>
+  <text x="483" y="438" text-anchor="middle" class="lbl-dark">PPD / UPower</text>
+  <text x="483" y="456" text-anchor="middle" class="sub-dark">Fixed system bus socket</text>
+  <text x="483" y="470" text-anchor="middle" class="sub-dark">No autostart / no polkit UI</text>
+
+  <rect x="582" y="384" width="174" height="96" rx="8" class="box-ext"/>
+  <text x="669" y="404" text-anchor="middle" class="tag">[Kernel &amp; Compositor]</text>
+  <text x="669" y="422" text-anchor="middle" class="lbl-dark">/dev/rfkill &amp; Wayland</text>
+  <text x="669" y="440" text-anchor="middle" class="sub-dark">Single-index BT soft unblock;</text>
+  <text x="669" y="456" text-anchor="middle" class="sub-dark">zwlr_output_manager_v1</text>
+  <text x="669" y="470" text-anchor="middle" class="sub-dark">(read-only monitor inventory)</text>
+
+  <rect x="768" y="384" width="168" height="96" rx="8" class="box-ext"/>
+  <text x="852" y="404" text-anchor="middle" class="tag">[Optional Read-Only]</text>
+  <text x="852" y="422" text-anchor="middle" class="lbl-dark">Theme / Pacman /</text>
+  <text x="852" y="438" text-anchor="middle" class="lbl-dark">Docker</text>
+  <text x="852" y="456" text-anchor="middle" class="sub-dark">synapse.theme.current/v3,</text>
+  <text x="852" y="470" text-anchor="middle" class="sub-dark">layer drift &amp; container view</text>
+
+  <!-- Edges Top -> Center -->
+  <path class="edge" d="M 250 150 L 385 205"/>
+  <text x="242" y="183" class="edge-lbl">CLI / GUI actions</text>
+
+  <path class="edge" d="M 710 150 L 575 205"/>
+  <text x="652" y="183" class="edge-lbl">QML surface &amp; tokens</text>
+
+  <!-- Edges Center -> Bottom -->
+  <path class="edge" d="M 330 311 L 111 384"/>
+  <text x="148" y="346" class="edge-lbl">Fixed-argv JSON</text>
+
+  <path class="edge" d="M 405 311 L 297 384"/>
+  <text x="278" y="362" class="edge-lbl">Mediated popup</text>
+
+  <path class="edge" d="M 480 311 L 483 384"/>
+  <text x="490" y="354" class="edge-lbl">sd-bus RPC</text>
+
+  <path class="edge" d="M 555 311 L 669 384"/>
+  <text x="618" y="346" class="edge-lbl">rfkill / Wayland RO</text>
+
+  <path class="edge-ro" d="M 630 311 L 852 384"/>
+  <text x="762" y="344" class="edge-lbl">Read-only probes</text>
+
+  <!-- Legend -->
+  <line x1="28" y1="514" x2="58" y2="514" class="edge"/>
+  <text x="66" y="518" class="legend">Bounded read + explicitly acknowledged single-target mutation</text>
+  <line x1="420" y1="514" x2="450" y2="514" class="edge-ro"/>
+  <text x="458" y="518" class="legend">Read-only inspection only (UPower, Wayland outputs, theme, layers, Docker)</text>
+</svg>

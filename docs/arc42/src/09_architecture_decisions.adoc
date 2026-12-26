@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: MIT
+[[section-design-decisions]]
+== Architecture Decisions
+
+Each architectural decision is recorded once under `docs/adr/`. This index is
+the authoritative summary of accepted decisions at commit `584cdf7`.
+
+[cols="1,5,2,2",options="header"]
+|===
+|ADR |Title |Status |Date / Supersedes
+
+|link:../../adr/0001-c11-pipewire-pulse-authority-and-guarded-transactions.md[ADR-0001]
+|C11 PipeWire-Pulse Authority and Double-Preflight Compensated Transactions
+|Accepted
+|2026-09-19 / —
+
+|link:../../adr/0002-dedicated-audio-route-broker-post-baseline-routing.md[ADR-0002]
+|Dedicated Audio Route Broker for Post-Baseline New-Stream Routing
+|Accepted
+|2026-09-19 / —
+
+|link:../../adr/0003-mediated-goxlr-popup-boundary.md[ADR-0003]
+|Mediated GoXLR Popup Boundary Without Direct USB Ownership
+|Accepted
+|2026-09-19 / Supersedes Alpha 9 GoXLR v1 status
+
+|link:../../adr/0004-c11-system-controls-helper-and-readonly-display-safety.md[ADR-0004]
+|C11 `system-controls` Helper and Read-Only Display Mode Safety
+|Accepted
+|2026-09-19 / — (`sections/v2` frozen)
+
+|link:../../adr/0005-reusable-qml-modules-over-qquickstyle-basic.md[ADR-0005]
+|Reusable QML Modules Over `QQuickStyle::Basic`
+|Accepted
+|2026-09-19 / —
+|===

@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-label="C4 Deployment diagram for Synapse Settings on a Synapse Linux host">
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .title { font: 700 18px 'Inter', 'DejaVu Sans', sans-serif; fill: #0f172a; }
+      .subtitle { font: 400 12px 'Inter', 'DejaVu Sans', sans-serif; fill: #475569; }
+      .node-host { fill: #ffffff; stroke: #334155; stroke-width: 1.8; }
+      .node-sub { fill: #f8fafc; stroke: #94a3b8; stroke-width: 1.4; }
+      .node-priv { fill: #fefce8; stroke: #ca8a04; stroke-width: 1.4; }
+      .node-sys { fill: #f1f5f9; stroke: #64748b; stroke-width: 1.4; }
+      .art { fill: #0f172a; stroke: #2563eb; stroke-width: 1.3; }
+      .art-opt { fill: #1e293b; stroke: #0d9488; stroke-width: 1.3; stroke-dasharray: 4 2; }
+      .sec-lbl { font: 700 11px 'Inter', 'DejaVu Sans', sans-serif; fill: #334155; }
+      .art-lbl { font: 700 11.5px 'Inter', 'DejaVu Sans', sans-serif; fill: #ffffff; }
+      .art-sub { font: 400 10px 'Inter', 'DejaVu Sans', sans-serif; fill: #cbd5e1; }
+      .body-txt { font: 500 10.5px 'Inter', 'DejaVu Sans', sans-serif; fill: #334155; }
+      .warn-box { fill: #fff7ed; stroke: #ea580c; stroke-width: 1.4; }
+      .warn-txt { font: 600 10.5px 'Inter', 'DejaVu Sans', sans-serif; fill: #9a3412; }
+      .edge { stroke: #334155; stroke-width: 1.4; fill: none; marker-end: url(#arrow); }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" width="960" height="540" rx="8"/>
+  <text x="24" y="32" class="title">C4 Deployment View — Target Install Layout &amp; Runtime Isolation</text>
+  <text x="24" y="50" class="subtitle">Staged layout (PREFIX=/usr, DESTDIR staging). Current source candidate is NOT installed or activated on live hosts.</text>
+
+  <!-- Host Outer Node -->
+  <rect x="20" y="66" width="920" height="454" rx="10" class="node-host"/>
+  <text x="36" y="88" class="sec-lbl">SYNAPSE LINUX DESKTOP HOST (Linux x86-64-baseline, PIE + FULL RELRO + _FORTIFY_SOURCE=3)</text>
+
+  <!-- /usr Binaries & QML -->
+  <rect x="36" y="102" width="560" height="226" rx="8" class="node-sub"/>
+  <text x="50" y="122" class="sec-lbl">SYSTEM PREFIX (/usr — root-owned, non-writable by non-root, non-setuid)</text>
+
+  <rect x="50" y="134" width="254" height="54" rx="6" class="art"/>
+  <text x="177" y="155" text-anchor="middle" class="art-lbl">/usr/bin/synapse-settings</text>
+  <text x="177" y="172" text-anchor="middle" class="art-sub">C11 core (x86-64-baseline ELF note)</text>
+
+  <rect x="322" y="134" width="260" height="54" rx="6" class="art"/>
+  <text x="452" y="155" text-anchor="middle" class="art-lbl">/usr/bin/synapse-audio-route-broker</text>
+  <text x="452" y="172" text-anchor="middle" class="art-sub">Hardened systemd user unit (disabled)</text>
+
+  <rect x="50" y="198" width="254" height="54" rx="6" class="art"/>
+  <text x="177" y="219" text-anchor="middle" class="art-lbl">/usr/bin/synapse-settings-gui</text>
+  <text x="177" y="236" text-anchor="middle" class="art-sub">Standalone Qt 6 host + 64 QMs</text>
+
+  <rect x="322" y="198" width="260" height="54" rx="6" class="art-opt"/>
+  <text x="452" y="219" text-anchor="middle" class="art-lbl">/usr/lib/synapse-settings/system-controls</text>
+  <text x="452" y="236" text-anchor="middle" class="art-sub">Optional CMake helper (dev11 candidate)</text>
+
+  <rect x="50" y="262" width="254" height="54" rx="6" class="art"/>
+  <text x="177" y="283" text-anchor="middle" class="art-lbl">/usr/lib/qt6/qml/Synapse/Settings/Audio</text>
+  <text x="177" y="300" text-anchor="middle" class="art-sub">libsynapse_settings_audio_qml.so + QML</text>
+
+  <rect x="322" y="262" width="260" height="54" rx="6" class="art-opt"/>
+  <text x="452" y="283" text-anchor="middle" class="art-lbl">/usr/lib/qt6/qml/Synapse/Settings/System</text>
+  <text x="452" y="300" text-anchor="middle" class="art-sub">libsynapse_settings_system_qml.so + QML</text>
+
+  <!-- User Private State -->
+  <rect x="614" y="102" width="310" height="226" rx="8" class="node-priv"/>
+  <text x="628" y="122" class="sec-lbl">OWNER-PRIVATE USER RUNTIME &amp; CONFIG</text>
+
+  <text x="628" y="148" class="body-txt">• $XDG_CONFIG_HOME/synapse/</text>
+  <text x="640" y="165" class="body-txt">audio-route-policy-v1.json</text>
+  <text x="640" y="180" class="body-txt">(mode 0600, O_NOFOLLOW, atomic replace)</text>
+
+  <text x="628" y="208" class="body-txt">• $XDG_RUNTIME_DIR/synapse/ (mode 0700)</text>
+  <text x="640" y="225" class="body-txt">audio-route-broker-v1.sock (mode 0600)</text>
+  <text x="640" y="240" class="body-txt">advisory lock + SO_PEERCRED same-UID</text>
+
+  <text x="628" y="268" class="body-txt">• Hardened systemd user service unit:</text>
+  <text x="640" y="285" class="body-txt">/usr/lib/systemd/user/</text>
+  <text x="640" y="300" class="body-txt">synapse-audio-route-broker.service</text>
+  <text x="640" y="315" class="body-txt">(AF_UNIX only, ProtectSystem=strict, UMask=0077)</text>
+
+  <!-- OS / Session Services -->
+  <rect x="36" y="344" width="888" height="96" rx="8" class="node-sys"/>
+  <text x="50" y="364" class="sec-lbl">EXISTING OS &amp; SESSION PROVIDERS (NEVER AUTO-STARTED BY SYNAPSE SETTINGS)</text>
+  <text x="50" y="386" class="body-txt">• Audio: /usr/bin/pactl → PipeWire-Pulse session server</text>
+  <text x="50" y="405" class="body-txt">• USB Mixer: /usr/bin/synapse-goxlr (status v3, read-only inventory, popup control, gui launch)</text>
+  <text x="50" y="424" class="body-txt">• Theme / Layers: sibling or /usr/bin/synapse-theme, pacman DB (read-only), optional Docker</text>
+
+  <text x="506" y="386" class="body-txt">• System D-Bus: /run/dbus/system_bus_socket (BlueZ, logind, PPD, UPower)</text>
+  <text x="506" y="405" class="body-txt">• Kernel: /dev/rfkill + /sys/class/backlight &amp; rfkill (openat2/beneath)</text>
+  <text x="506" y="424" class="body-txt">• Wayland: $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY (zwlr_output_manager_v1 RO)</text>
+
+  <!-- Gate Notice -->
+  <rect x="36" y="454" width="888" height="50" rx="6" class="warn-box"/>
+  <text x="50" y="474" class="warn-txt">Deployment Gate Note: Audio Makefile artifacts pass elf-isa-boundary.sh (exact x86-64-baseline). System CMake helper</text>
+  <text x="50" y="492" class="warn-txt">observed up to x86-64-v4 ISA-needed on workstation linkers and requires baseline build + canonical packaging before live install.</text>
+
+  <!-- Arrows -->
+  <path class="edge" d="M 596 215 L 614 215"/>
+  <path class="edge" d="M 310 328 L 310 344"/>
+  <path class="edge" d="M 452 328 L 452 344"/>
+</svg>

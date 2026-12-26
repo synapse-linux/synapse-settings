@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: MIT
+[[section-concepts]]
+== Crosscutting Concepts
+
+=== Process Containment & Security Model
+
+* **Zero shell execution:** Every subprocess (`pactl`, `synapse-goxlr`,
+  `synapse-theme`, `synapse-settings`, `system-controls`) uses fixed absolute
+  paths and explicit `argv` arrays (`execv` / `QProcess` with fixed program).
+  Test overrides exist solely under compile-time test macros
+  (`SYNAPSE_SETTINGS_TEST_HOOKS`, `SYNAPSE_SETTINGS_GUI_TEST_HOOKS`,
+  `SYNAPSE_SYSTEM_TEST_HOOKS`).
+* **Process-group & lifetime hygiene:** Both C11 (`src/audio.c`,
+  `src/audio_goxlr_status.c`) and Qt (`gui/audio_command.cpp`) runners isolate
+  each child in a dedicated process group with null stdin/stderr, parent-death
+  `SIGKILL`, bounded output caps, monotonic deadlines, and whole-group
+  termination even after a successful leader exit so no detached descendant
+  survives.
+* **Least privilege & secret handling:** System D-Bus calls disable auto-start
+  and interactive polkit authorization (`auto_start=0`,
+  `allow_interactive_authorization=0`). Bluetooth pairing secrets travel only
+  over a private `SBP1` socketpair checked via `SO_PEERCRED`
+  (`peer.pid == getppid()`) or TTY, mark D-Bus replies sensitive
+  (`sd_bus_message_sensitive`), clear UI fields without undo leakage, and latch
+  `PR_SET_DUMPABLE=0` for the process lifetime.
+* **Filesystem & IPC hardening:** Policy persistence uses `O_NOFOLLOW`, mode
+  `0600`, and atomic write/fsync/rename/directory-fsync. Broker status IPC
+  validates owner-mode-`0700` directory, mode-`0600` socket, and `SO_PEERCRED`
+  same-UID peer. `/dev/rfkill` metadata walks use `openat2` with
+  `RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS | RESOLVE_NO_XDEV`.
+
+=== Opaque Identity & Strict JSON Validation
+
+* **Opaque tokens only at presentation boundaries:** Audio publishes `output-…`,
+  `input-…`, `card-…`, owner-scoped `profile-…`/`port-…`, and bounded
+  `playback-N`/`recording-N` IDs; System publishes SHA-256-derived opaque IDs
+  and confirmation tokens. Raw PipeWire names, device MACs, hardware serials,
+  backend indexes, PIDs, and command lines are stripped or sanitized (plain
+  text, `<= 255` UTF-8 bytes, control/bidi overrides stripped).
+* **Dual strict JSON parsing:** Before invoking `json-c` (in C11) or Qt JSON
+  (in C++), custom lexical validators reject invalid UTF-8, raw or escaped NUL,
+  unpaired surrogates, malformed literals/numbers, trailing commas/data,
+  duplicate decoded object keys, excessive nesting (`64` in Audio, `16` in
+  System Qt), excessive key/string counts, and byte ceilings (`1 MiB` for
+  `pactl`, `64 KiB` for GoXLR, `128 KiB` for System Qt, `16 KiB` for Theme).
+
+=== Failure, Uncertainty & Compensation Semantics
+
+* **Explicit state authority:** Audio profiles/ports declare
+  `pipewire-pulse-model`, GoXLR declares `provider-profile-model`, and System
+  Bluetooth/Display/Power report driver/provider software models — never
+  claiming hardware readback, audibility, durable key erasure, RF silence, or
+  measured energy savings.
+* **No automatic mutation retries:** Uncertain commands never auto-retry.
+  Audio and GoXLR perform at most one exact-original compensation only after
+  re-proving the same target identity and unchanged observed postflight state.
+  System controls latch `uncertain` across subsequent read-only refreshes so
+  ambiguous outcomes cannot be silently masked.
+
+=== Localization & Typography (64 Pinned Locales)
+
+* **CLI vs. GUI split:** CLI human text is deterministic `en_US` regardless of
+  session locale; machine JSON contracts are locale-neutral.
+* **Embedded module catalogues:** Both `Synapse.Settings.Audio` (148 active
+  messages) and `Synapse.Settings.System` (`synapse.settings.system.*` typed
+  IDs) embed all 64 pinned Synapse release `.ts`/`.qm` catalogues as
+  module-owned resources so neither module installs a global translator that
+  interferes with the other. `en_US` and `it_IT` are complete and reviewed; the
+  remaining 62 catalogues deliberately mark entries `unfinished` so Qt performs
+  deterministic per-message `en_US` fallback without overstating translation
+  coverage. Recognized RTL locales mirror presentation layouts.
+
+=== Presentation Tokens & Host Portability
+
+* Feature QML uses `QQuickStyle::Basic` as a deterministic substrate and renders
+  Synapse-owned controls (`AudioCard`, `AudioButton`, `AudioSlider`,
+  `AudioComboBox`, `AudioSectionHeading`, `AudioDialog`, `AudioSpinBox`, and
+  System copies) driven by explicit host-neutral palette, typography, radius,
+  and spacing tokens.
+* Standalone Settings owns `SettingsTheme` (`synapse.theme.current/v3` via
+  trusted fixed paths, WCAG relative-luminance accent contrast, file-watched
+  live repaint without recreating backend adapters or resetting user drafts).
+
+=== Testability & Fixture Isolation
+
+* Production binaries contain zero fixture hooks, verified by
+  `tests/qml-module-boundary.sh`, `tests/audio-goxlr-production-boundary.sh`,
+  `tests/audio-profile-port-production-boundary.sh`, and `system/test-source.py`.
+* Test suites execute offline against compile-time test binaries
+  (`synapse-settings-test`, `synapse-audio-route-broker-test`,
+  `synapse-settings-gui-test`, `system-controls-test`), fake `pactl`/theme/
+  GoXLR fixtures, isolated `dbus-run-session` buses, synthetic Wayland/rfkill
+  fixtures, and offscreen `qmltestrunner` (`QT_QPA_PLATFORM=offscreen`).

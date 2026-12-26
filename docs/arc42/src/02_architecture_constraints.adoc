@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: MIT
+[[section-architecture-constraints]]
+== Architecture Constraints
+
+=== Technical Constraints
+
+[cols="2,5",options="header"]
+|===
+|Constraint |Background & Enforcement
+
+|C11 authoritative core; C++17 / Qt 6 thin bridge; presentation-only QML
+|All backend authority, subprocess execution, D-Bus/Wayland/rfkill access, and
+ policy persistence live in C11 (`src/`, `system/*.c`). QML may import only
+ `QtQuick*` and its own module; `tests/qml-module-boundary.sh` and
+ `system/test-source.py` enforce zero `Quickshell*`, `JSON.parse`, `QProcess`,
+ or raw provider identifiers in QML.
+
+|No shell execution; fixed absolute executables and sockets
+|Production invokes only `/usr/bin/pactl`, `/usr/bin/synapse-settings`,
+ `/usr/lib/synapse-settings/system-controls`, `/usr/bin/synapse-goxlr`, and
+ sibling or `/usr/bin/synapse-theme` (plus `/usr/local/bin/synapse-theme`
+ compatibility). System D-Bus connects strictly to
+ `/run/dbus/system_bus_socket` with `auto_start=0` and
+ `allow_interactive_authorization=0`. Fixture overrides exist only in
+ separately compiled test binaries (`SYNAPSE_SETTINGS_TEST_HOOKS`,
+ `SYNAPSE_SETTINGS_GUI_TEST_HOOKS`, `SYNAPSE_SYSTEM_TEST_HOOKS`).
+
+|Hardened compilation and baseline x86-64 ISA
+|All C/C++ builds enforce `-Wall -Wextra -Wpedantic -Werror`,
+ `-D_FORTIFY_SOURCE=3`, `-fstack-protector-strong`, `-fPIE`/`-fPIC`,
+ `-Wl,-z,relro,-z,now`, `-march=x86-64 -mtune=generic`, and `-ffile-prefix-map`
+ reproducibility flags. Audio Makefile artifacts embed source-defined
+ `x86-64-baseline` ELF property notes checked by `tests/elf-isa-boundary.sh`.
+
+|Fixed `/usr` production prefix (`DESTDIR` staging only)
+|`system/CMakeLists.txt` rejects any `CMAKE_INSTALL_PREFIX` other than `/usr`
+ so production helper discovery never drifts; private staging uses `DESTDIR`.
+
+|No unauthorized background daemons or provider activation
+|`synapse-audio-route-broker.service` is staged disabled. Settings never
+ invokes `synapse-goxlr provider-serve`, never starts D-Bus services, and adds
+ no BlueZ, power-policy, or rfkill daemon.
+|===
+
+=== Organizational & Convention Constraints
+
+[cols="2,5",options="header"]
+|===
+|Constraint |Background & Enforcement
+
+|MIT first-party licensing; third-party notices preserved
+|All first-party source carries `SPDX-License-Identifier: MIT` and canonical
+ `LICENSE` hash verified by `make license-check`. Third-party libraries and
+ `system/protocols/wlr-output-management-unstable-v1.xml` (Copyright Purism
+ SPC) retain their upstream licenses.
+
+|Localization policy (64 pinned locales)
+|CLI human text is deterministic `en_US`. Machine JSON contracts are
+ locale-neutral. Both GUI modules embed all 64 pinned CachyOS/Synapse locale
+ `.ts`/`.qm` catalogues (`en_US` and `it_IT` complete; 62 unfinished entries
+ falling back to `en_US`).
+
+|Independent public documentation & Git Flow
+|Public documentation describes Synapse Settings on its own terms with zero
+ proprietary product comparisons and zero local developer filesystem paths.
+ Source work follows Git Flow (`feature/*` from/to `develop`; `main` holds
+ accepted releases only).
+
+|Explicit gate separation
+|Source qualification, packaging (`synapse-pkgbuilds/synapse-settings`), live
+ installation, service activation, and physical device acceptance are separate
+ authorized transitions.
+|===

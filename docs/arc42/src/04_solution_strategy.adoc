@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: MIT
+[[section-solution-strategy]]
+== Solution Strategy
+
+The table below maps the quality goals from <<section-introduction-and-goals>>
+to concrete architectural mechanisms and their corresponding records in
+<<section-design-decisions>>.
+
+[cols="2,4,2",options="header"]
+|===
+|Quality Goal |Architectural Approach |Key Decisions
+
+|Authority & Safety Containment
+|Keep every provider boundary inside bounded, headless C11 executables
+ (`synapse-settings`, `synapse-audio-route-broker`, `system-controls`).
+ Enforce opaque identities, strict pre-parse UTF-8/JSON lexical validation
+ (unique decoded keys, bounded depth/counts, NUL/surrogate rejection),
+ fixed-argv process-group execution, and explicit two-step plan/apply
+ transactions with exact acknowledgements or SHA-256 confirmation tokens.
+ Isolate Bluetooth pairing secrets on a dedicated `SBP1` fd with
+ `PR_SET_DUMPABLE=0`. Disable Wayland display mode/layout mutation until
+ GUI-independent recovery is qualified.
+|ADR-0001, ADR-0003, ADR-0004
+
+|Honest Failure & Recovery Semantics
+|Perform double preflight before at most one setter and never auto-retry
+ uncertain writes. Verify every mutation against fresh software-model
+ postflight state rather than subprocess exit code alone. In Audio and GoXLR,
+ attempt at most one exact-original compensation only after re-proving the same
+ target identity and unchanged observed postflight state. In System controls,
+ latch `uncertain` across refreshes and expose software-model vs hardware
+ limits explicitly. Separate post-baseline new-stream routing into an
+ independent broker with read-only `AF_UNIX` status IPC.
+|ADR-0001, ADR-0002, ADR-0003, ADR-0004
+
+|Deterministic Portability & Reuse
+|Keep feature QML presentation-only over `QQuickStyle::Basic` using
+ Synapse-owned controls and injected theme tokens (`AudioSettings`,
+ `AudioShellHost`, `AudioPopupHost`, `SystemSection`). Package thin typed
+ C++/Qt adapters as reusable `Synapse.Settings.Audio 1.0` and
+ `Synapse.Settings.System 1.0` modules with lazy first-activation loading,
+ retained view composition, and explicit hide/unload permission queries.
+|ADR-0005
+
+|Strict Licensing & Localization Hygiene
+|Gate builds on `make license-check` (MIT SPDX across all first-party files,
+ canonical `LICENSE` SHA-256, negative GPL scan). Keep CLI text deterministic
+ `en_US` and JSON locale-neutral; embed all 64 pinned Qt `.qm` catalogues per
+ GUI module (`en_US`/`it_IT` complete, 62 explicit unfinished fallbacks, RTL
+ mirroring) with automated parity checks.
+|ADR-0005
+|===

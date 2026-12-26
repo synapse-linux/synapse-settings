@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: MIT
+[[section-quality-scenarios]]
+== Quality Requirements
+
+=== Quality Tree
+
+The ISO/IEC 25010 quality tree below breaks Synapse Settings' four top-level
+quality goals into verifiable sub-characteristics mapped to automated offline
+gates.
+
+[source,text]
+----
+Synapse Settings Quality (ISO/IEC 25010)
+├── Security & Safety Containment
+│   ├── Fixed-Path Authority & Zero Shell Execution
+│   ├── Presentation Boundary Isolation (Zero Transport/Secrets in QML)
+│   └── License & Provenance Integrity (First-Party MIT / Third-Party Preservation)
+├── Reliability & Fault Tolerance
+│   ├── Double-Preflight Single-Setter Atomicity & Guarded Compensation
+│   ├── Conservative Uncertainty Latching (No Silent Retries)
+│   └── Bounded Execution, Output & Whole-Process-Group Cleanup
+├── Portability & Compatibility
+│   ├── Exact Baseline ELF ISA & Hardening (x86-64-baseline, PIE, Full RELRO)
+│   ├── Host-Neutral QML Module Reuse (Standalone & Shell-Hosted)
+│   └── Strict Versioned JSON Schema Contracts (Draft 2020-12)
+└── Usability & Internationalization
+    ├── 64-Locale GUI Embedding & Deterministic en_US Fallback + RTL
+    ├── Deterministic en_US CLI & Contrast-Safe Owned Controls
+    └── Retained Surface Navigation (Draft & Focus Preservation)
+----
+
+=== Quality Scenarios
+
+[cols="2,3,3,3",options="header"]
+|===
+|Category |Stimulus & Environment |Expected Response |Measure
+
+|Security & Licensing
+|Any first-party source, script, build file, or doc is modified in the
+ repository before integration.
+|Build gate verifies `SPDX-License-Identifier: MIT` on all tracked first-party
+ code/build files, canonical `LICENSE` SHA-256, and zero forbidden license
+ markers across the tree.
+|`make license-check` exits `0` (`license-gate=PASS`).
+
+|Portability (ISA & Hardening)
+|Production Audio CLI, route broker, standalone GUI, and QML plugin ELFs are
+ compiled and linked.
+|Every production ELF carries exactly one GNU x86 ISA property note with both
+ `needed` and `used` equal to `x86-64-baseline`, plus PIE/DYN, `GNU_RELRO`,
+ `BIND_NOW`, and zero `RPATH`/`RUNPATH`.
+|`tests/elf-isa-boundary.sh` and `tests/qml-module-boundary.sh` exit `0` across
+ all four Audio production artifacts.
+
+|Security (QML & Production Boundary)
+|A contributor attempts to import Quickshell, parse JSON, spawn processes, or
+ expose raw provider/GoXLR/profile-port internals or test hooks in production
+ QML or binaries.
+|Static boundary scripts and QML linter reject forbidden imports, strings,
+ `qmltypes` exports, and test-hook symbols before staging.
+|`qmllint --max-warnings 0`, `tests/qml-module-boundary.sh`,
+ `tests/audio-goxlr-production-boundary.sh`,
+ `tests/audio-profile-port-production-boundary.sh`, and `system/test-source.py`
+ exit `0`.
+
+|Reliability (Audio & Broker Transactions)
+|A target drifts, vanishes, times out, returns false command success, or
+ observes an intervening third value during volume/mute, profile/port, stream
+ move, or new-stream broker enforcement.
+|C11 fails closed before mutation on stale preflight, issues at most one setter,
+ verifies postflight, compensates only exact original state after fresh
+ same-identity proof, and terminates whole child process groups on exit/timeout.
+|`make test` (`tests/audio-units-run.py`, `tests/run.sh`, `tests/broker-run.sh`,
+ `tests/audio-control-run.sh`, `tests/audio-profile-port-run.sh`) exits `0`
+ with `0` leaked child descendants or false `Applied` receipts.
+
+|Interoperability (GoXLR Mediation)
+|Settings test CLI runs all 7 status projections and all 11 popup controls
+ against compiled C `synapse-goxlr` fixtures for both supported models.
+|Inactive status creates no provider socket; each control completes plan/apply
+ and provider-model readback without retrying uncertain errors or exposing raw
+ provider IDs/generations to QML.
+|`tests/goxlr-native-contract-run.py` passes **29/29** cross-project fixture
+ cases; `tst_audio_popup_host.qml` passes under `qmltestrunner`.
+
+|Reliability (System Controls)
+|Bluetooth (scan/pair/controls/forget/block/rfkill), Display (backlight &
+ read-only Wayland outputs), and Power (PowerProfiles, `BatteryAware`, UPower
+ batteries) run against isolated private buses and synthetic providers.
+|No host service is contacted or auto-started; pairing secrets never appear in
+ JSON/logs; Display performs zero configuration/apply calls; errors after write
+ attempts latch `uncertain` across refreshes.
+|Isolated `dbus-run-session` and synthetic CTests pass **11/11** headless
+ (`make test-system`) and **21/21** GUI-enabled (`make test-system-gui`),
+ covering 243 synthetic native scenarios / 729 Qt results.
+
+|Usability & Localization
+|The standalone GUI and both QML modules load any of the 64 pinned release
+ locales (including RTL locales such as `ar`) or an unknown/malformed locale.
+|All 64 catalogues compile cleanly (`en_US`/`it_IT` zero unfinished; 62 alpha
+ catalogues explicitly unfinished with per-message `en_US` fallback), RTL
+ layouts mirror, and invalid locale requests fall back to `en_US`.
+|`tests/localization-run.py`, `system/test-source.py`, and offscreen
+ `qmltestrunner` (`tst_settings_sections.qml`, `tst_audio_module.qml`,
+ `test-audio-adapter`, `test-settings-theme`) exit `0`.
+|===

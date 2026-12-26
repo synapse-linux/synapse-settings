@@ -1,0 +1,348 @@
+// SPDX-License-Identifier: MIT
+= Synapse Settings — User Manual
+:doctype: article
+:toc: left
+:toclevels: 3
+:icons: font
+:sectlinks:
+:imagesdir: images
+
+This manual explains how to use *Synapse Settings* (`synapse-settings` CLI,
+`synapse-audio-route-broker`, standalone `synapse-settings-gui`, and the Audio
+and System Settings panels). For system architecture, C4 views, ADRs, and
+domain specifications, see link:../arc42/arc42-template.adoc[Architecture Documentation (arc42)].
+
+NOTE: **Current Status (Offline-Qualified Source Candidate — `584cdf7`):**
+Synapse Settings (`1.1.0-alpha.1` Audio Alpha 11 + `0.1.0-dev11` System
+controls) has been validated in isolated offline fixtures and offscreen Qt
+environments. Installation, service activation, and live physical hardware
+qualification are separate release steps. All UI screenshots below are marked
+`TODO` pending live native capture on a target desktop session.
+
+== 1. Overview & Launching
+
+Synapse Settings is CLI-first: every capability works headlessly through
+`synapse-settings`, while the Qt Quick GUI provides localized presentation
+surfaces over the same guarded backend.
+
+* **Standalone Audio GUI:**
++
+[source,bash]
+----
+synapse-settings-gui
+# Force a specific pinned GUI locale (64 embedded; en_US and it_IT complete)
+synapse-settings-gui --locale it_IT
+----
+* **Desktop Shell Integration:** When embedded in a compatible Synapse desktop
+  shell, Settings exposes seven lazy sections (`layers`, `audio`, `input`,
+  `themes`, `bluetooth`, `display`, `power`) plus an optional Audio quick popup
+  surface (`AudioPopupHost`).
+
+// TODO: capture screenshot of standalone synapse-settings-gui main Audio window in default theme
+
+== 2. Command-Line Interface (`synapse-settings`)
+
+CLI human text output is always deterministic `en_US`. Pass `--format json` for
+locale-neutral, schema-validated JSON suitable for scripts.
+
+=== Core & Section Discovery
+
+[source,bash]
+----
+# Print version
+synapse-settings --version
+
+# List registered Settings sections (schema synapse.settings.sections/v3)
+synapse-settings sections --format json
+
+# Inspect semantic system layers, pacman factory-lock drift, and optional Docker containers
+synapse-settings layers --format text
+synapse-settings layers --format json
+----
+
+NOTE: `available: true` in `sections` indicates that a section implementation
+is registered; it does not prove that optional QML modules, hardware, or OS
+providers are installed or running.
+
+== 3. Audio Settings & Per-App Routing Broker
+
+The Audio section is organized into four retained views: **Devices** (Output
+and Input), **Details** (selected endpoint ports and actions), **Application
+mixer** (active streams), and **Advanced** (mediated GoXLR controls, durable
+routing rules, broker status, and card profiles).
+
+// TODO: capture screenshot of Audio Settings Devices and Application mixer views
+
+=== Inspecting Audio State (CLI)
+
+[source,bash]
+----
+# Bounded outputs, physical inputs (monitor sources excluded), cards, and active streams
+synapse-settings audio inventory --format json
+
+# Card profiles and physical endpoint ports (owner-scoped opaque choice IDs)
+synapse-settings audio profile-port-inventory --format json
+----
+
+=== Guarded Audio Changes (Plan → Apply)
+
+Every mutating Audio action uses a read-only `plan-*` step followed by an
+explicitly acknowledged setter. In the GUI, confirmation dialogs handle the
+plan cohort and acknowledgement automatically.
+
+[source,bash]
+----
+# 1. Default output or input
+synapse-settings audio plan-default --direction output --device OUTPUT_ID --format json
+synapse-settings audio set-default --direction output --device OUTPUT_ID \
+  --ack synapse-settings/audio-default/v1 --format json
+
+# 2. Volume (capped at 0–100%, no software amplification) and mute
+synapse-settings audio plan-volume --target OUTPUT_ID --percent 40 --format json
+synapse-settings audio set-volume --target OUTPUT_ID --from-percent 60 --percent 40 \
+  --cohort COHORT_ID --ack synapse-settings/audio-control/v1 --format json
+
+synapse-settings audio plan-mute --target PLAYBACK_ID --muted true --format json
+synapse-settings audio set-mute --target PLAYBACK_ID --from-muted false --muted true \
+  --cohort COHORT_ID --ack synapse-settings/audio-control/v1 --format json
+
+# 3. Card profiles and physical endpoint ports
+synapse-settings audio plan-profile --card CARD_ID --profile PROFILE_ID --format json
+synapse-settings audio plan-port --direction output --device OUTPUT_ID --port PORT_ID --format json
+
+# 4. Explicit one-time move of an active stream (does NOT create a durable rule)
+synapse-settings audio plan-stream-move --stream PLAYBACK_ID --device OUTPUT_ID --format json
+----
+
+IMPORTANT: Changing a card profile may rebuild the PipeWire software graph and
+change the signal path; changing a port may change the selected signal path.
+Neither action starts playback/capture, changes defaults or routing rules, or
+guarantees physical audibility.
+
+=== Per-Application Routing Policies & `synapse-audio-route-broker`
+
+Durable rules match either an **exact canonical executable** or a **canonical
+directory prefix** (never unstable PIDs). Resolution precedence per direction
+is:
+
+1. Exact executable match
+2. Longest matching directory prefix
+3. Current system default (no broker move)
+
+[source,bash]
+----
+# View saved rules (stored privately in $XDG_CONFIG_HOME/synapse/audio-route-policy-v1.json, mode 0600)
+synapse-settings audio policy show --format json
+
+# Create a rule for an exact executable or canonical directory
+synapse-settings audio policy set-rule --match executable --path /usr/bin/example-app \
+  --direction output --device OUTPUT_ID \
+  --ack synapse-settings/audio-route-policy/v1 --format json
+
+# Create a rule from a currently active stream (resolves canonical executable in C11)
+synapse-settings audio policy set-process-rule --stream PLAYBACK_ID --device OUTPUT_ID \
+  --ack synapse-settings/audio-route-policy/v1 --format json
+
+# Remove a rule or preview deterministic resolution
+synapse-settings audio policy remove-rule --rule RULE_ID \
+  --ack synapse-settings/audio-route-policy/v1 --format json
+synapse-settings audio resolve --path /usr/bin/example-app --direction output --format json
+----
+
+* **Checking broker status:**
++
+[source,bash]
+----
+synapse-settings audio broker-status --format json
+synapse-audio-route-broker --probe --format json
+----
+* **How the broker behaves:** Saving a policy rule reports
+  `routingApplied=false` because saving a file does not move active audio.
+  When the hardened systemd user service (`synapse-audio-route-broker.service`,
+  disabled by default) is explicitly enabled and running, it routes **only new
+  streams created after broker startup**. Existing streams at startup, policy
+  edits, or device hotplug are never moved automatically; use the explicit
+  one-stream move action for an already playing stream.
+
+// TODO: capture screenshot of Audio Advanced view showing application routing rules and broker status
+
+== 4. GoXLR Popup Controls
+
+Audio Settings integrates with the independent `synapse-goxlr` provider
+strictly through a mediated boundary. Opening or refreshing Settings **never**
+starts the GoXLR provider.
+
+* **Status vs. USB Presence:** Settings displays typed `Ready`, `Inactive`,
+  `Unavailable`, or `Failed` provider states. When the provider is inactive or
+  failed, a separate read-only USB presence probe indicates whether hardware is
+  attached without starting the daemon.
+* **Available Controls (when Ready and individually capable):** Four assigned
+  faders (volume + two-state mute), toggle-mode cough mute, headphones level,
+  and Line Out level.
+* **Full Mixer:** Use the explicit **Complete mixer** action in the UI to
+  launch `/usr/bin/synapse-goxlr gui`.
+
+[source,bash]
+----
+# Read-only GoXLR status and popup capabilities
+synapse-settings audio goxlr-status --format json
+
+# Plan and apply one of the 11 fixed popup controls
+synapse-settings audio plan-goxlr-control --control fader-a-volume --value 96 --format json
+synapse-settings audio set-goxlr-control --control fader-a-volume --value 96 \
+  --original 80 --cohort COHORT_ID \
+  --ack synapse-settings/audio-goxlr-popup/v1 --format json
+----
+
+NOTE: GoXLR popup receipts reflect `provider-profile-model` authority, not
+direct USB hardware readback or hardware-exact rollback.
+
+// TODO: capture screenshot of AudioPopupHost / Audio Advanced GoXLR mediated controls
+
+== 5. System Tab: Bluetooth
+
+The Bluetooth tab reuses the existing system BlueZ service (`org.bluez`) and
+Linux `/dev/rfkill` without starting background daemons.
+
+// TODO: capture screenshot of System Bluetooth tab showing adapter controls, device actions, and pairing card
+
+* **Inventory & Interruptible Discovery:** Click **Scan for 5 seconds** (armed
+  confirmation) to start a bounded discovery session. Clicking **Stop scan**
+  releases only Synapse Settings' own discovery session; other clients may keep
+  the adapter discovering.
+* **Outgoing Pairing:** Select an eligible, unblocked device to start outgoing
+  pairing (`KeyboardDisplay`, 120 s budget). Enter or confirm the PIN/passkey
+  in the pairing card (masked input, never logged or passed in JSON/argv).
+  Incoming pairing requests from remote devices are intentionally refused.
+* **Device & Radio Controls:** Separate confirmed actions cover `connect`,
+  `disconnect`, `trust`, `untrust`, `radio-on`, `radio-off`, `block`/`unblock`,
+  and destructive `forget` (removal verifies absence in BlueZ but does not
+  certify durable storage erasure).
+* **Radio Blocks (`rfkill`):** Click **Check radio blocks** explicitly to read
+  Linux `/dev/rfkill` Bluetooth switches (works even when BlueZ is absent).
+  Soft blocks can be unblocked one index at a time; **hardware blocks are
+  read-only** and cannot be overridden by software.
+
+[source,bash]
+----
+synapse-settings system bluetooth inventory --format json
+synapse-settings system bluetooth scan-plan ADAPTER_ID --format json
+synapse-settings system bluetooth pair-plan DEVICE_ID --format json
+synapse-settings system bluetooth control-plan TARGET_ID connect --format json
+synapse-settings system bluetooth forget-plan DEVICE_ID --format json
+synapse-settings system bluetooth block-plan DEVICE_ID block --format json
+synapse-settings system bluetooth rfkill-inventory --format json
+synapse-settings system bluetooth rfkill-plan RFKILL_ID --format json
+----
+
+== 6. System Tab: Display
+
+The Display tab separates **backlight brightness** from **monitor inventory**.
+
+// TODO: capture screenshot of System Display tab showing backlight slider and read-only Wayland output inventory
+
+* **Backlight Brightness:** Adjust the draft slider (`1–100%`) and confirm to
+  apply via `systemd-logind`. The percentage is quantized to the kernel
+  backlight driver's actual maximum and verified via driver readback.
+* **Read-Only Monitor Inventory:** Click **Check monitors** explicitly to query
+  the running Wayland compositor (`zwlr_output_manager_v1` v1–v4) for output
+  names, enabled state, advertised modes, current resolution/refresh (mHz),
+  logical position, transform, scale, and adaptive-sync state. Missing/unknown
+  compositor fields are displayed as unknown rather than zero.
+* **Why Mode/Layout Changes Are Disabled:** Resolution, refresh rate, scale,
+  position, mirroring, HDR/ICC, and DDC/CI changes are intentionally disabled
+  in this candidate until compositor configuration-test semantics and a
+  GUI-independent recovery timer are qualified.
+
+[source,bash]
+----
+# Backlight inventory and brightness plan (1–100)
+synapse-settings system display inventory --format json
+synapse-settings system display plan BACKLIGHT_ID 75 --format json
+
+# Explicit read-only Wayland output inventory (no plan/apply commands exist)
+synapse-settings system display outputs-inventory --format json
+----
+
+== 7. System Tab: Power Saving & Battery Health
+
+The Power tab separates three distinct read/write families and adds no custom
+AC/battery policy daemon, lid/idle handler, or suspend/hibernate manager.
+
+// TODO: capture screenshot of System Power tab showing manual profile selector, BatteryAware toggle, and UPower battery inventory
+
+* **Manual Power Profiles:** Select standard profiles advertised by the running
+  PowerProfiles daemon (when no blocking holds prevent the change).
+* **Provider Diagnostics & `BatteryAware`:** Click **Check power management**
+  explicitly to view performance degradation notices, active hold count, and
+  whether the existing provider's `BatteryAware` feature is enabled. Toggling
+  `BatteryAware` requires explicit confirmation and is refused when holds are
+  present or unknown.
+* **Read-Only Battery Inventory (UPower):** Click **Check batteries** explicitly
+  to inspect up to 8 physical batteries reported by UPower (charge percentage,
+  state, current/full/design energy, estimated health, cycle count, charge/
+  discharge power, time estimates, and informational charge-protection support
+  and configured limits). The virtual display aggregate, UPS units, and
+  peripheral batteries are excluded. When charge-threshold support is
+  *unsupported* or *unknown*, the UI states that explicitly instead of showing
+  `0/0` as active limits.
+
+[source,bash]
+----
+# Manual power profiles
+synapse-settings system power inventory --format json
+synapse-settings system power plan PROFILE_ID 1 --format json
+
+# Existing provider diagnostics and BatteryAware toggle
+synapse-settings system power provider-inventory --format json
+synapse-settings system power battery-plan PROVIDER_ID enable --format json
+
+# Explicit read-only UPower physical battery inventory
+synapse-settings system power batteries-inventory --format json
+----
+
+== 8. Localization
+
+* **CLI:** Always outputs deterministic `en_US` text and locale-neutral JSON.
+* **GUI:** Embeds all 64 pinned Synapse release locales. `en_US` and `it_IT`
+  are completely translated; the other 62 alpha catalogues fall back
+  deterministically per message to `en_US`. Right-to-left locales (such as `ar`,
+  `fa`, `he`) automatically mirror the presentation layout. Unknown or
+  malformed locale requests fall back cleanly to `en_US`.
+
+== 9. Troubleshooting
+
+[cols="2,4",options="header"]
+|===
+|Symptom |Cause & Resolution
+
+|Audio shows **Broker: Inactive** after saving an application rule
+|Saving a policy rule does not start the broker or move existing streams. Check
+ `synapse-settings audio broker-status --format json`; verify whether
+ `synapse-audio-route-broker.service` has been enabled and started (if
+ authorized for your deployment).
+
+|GoXLR section shows **Inactive** with device attached
+|Synapse Settings never auto-starts `synapse-goxlr`. Start the independent
+ GoXLR provider through its own documented workflow, then click Refresh in
+ Audio Settings.
+
+|Transaction returns `Refused` (stale cohort) or `Uncertain`
+|The target state changed between planning and confirmation, or a backend call
+ timed out/failed after an attempted write. Refresh the section, inspect the
+ actual observed state, and re-plan explicitly—Settings never silently retries
+ uncertain mutations.
+
+|Bluetooth radio remains blocked after software unblock
+|Run `synapse-settings system bluetooth rfkill-inventory --format json`. If
+ `hardBlocked` is `true`, a hardware switch or firmware/platform lock is active
+ and cannot be overridden by software.
+
+|Display shows monitor list but no resolution/scale controls
+|Expected behavior in `dev11`: `outputs-inventory` is strictly read-only until
+ GUI-independent display restore/recovery is qualified.
+
+|Native file/directory chooser reports `native-dialog-unavailable`
+|The hosting Qt process was not started as a `QApplication`. Use the
+ standalone `synapse-settings-gui` or configure exact paths via the CLI.
+|===
