@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://synapse-linux.org/schemas/synapse.settings.session-network.v1.json",
+  "title": "Synapse Settings Per-Session Network Isolation Contract v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "operation", "status"],
+  "properties": {
+    "schema": { "const": "synapse.settings.session-network/v1" },
+    "operation": {
+      "type": "string",
+      "enum": [
+        "discover",
+        "status",
+        "profile-add",
+        "profile-remove",
+        "assign",
+        "unassign",
+        "resolve",
+        "check-dest"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": ["ok", "blocked", "error"]
+    },
+    "reason": { "type": "string", "maxLength": 64 },
+    "admitted": { "type": "boolean" },
+    "availability": {
+      "type": "string",
+      "enum": ["connected", "disconnected", "unavailable"]
+    },
+    "failClosed": { "type": "boolean" },
+    "kernelEnforced": { "type": "boolean" },
+    "isolationMechanism": {
+      "type": "string",
+      "enum": [
+        "direct-host",
+        "process-socks5h-rfc1929",
+        "interface-bind-guard",
+        "planned-netns-or-fwmark"
+      ]
+    },
+    "plannedKernelMechanisms": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "physicalProximityAuthenticates": { "const": false },
+    "dnsMode": { "type": "string", "enum": ["system", "socks5h-remote-atyp03"] },
+    "atyp": { "type": "string", "enum": ["0x03"] },
+    "socksEndpoint": { "type": "string", "maxLength": 96 },
+    "rfc1929UserHash": { "type": "string", "maxLength": 32 },
+    "sessionId": { "type": "string", "maxLength": 64 },
+    "windowId": { "type": "string", "maxLength": 64 },
+    "profileId": { "type": "string", "maxLength": 64 },
+    "profileKind": { "type": "string", "enum": ["direct", "vpn", "thunderbolt", "tor"] },
+    "host": { "type": "string", "maxLength": 255 },
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "vpnServices": { "type": "array" },
+    "thunderboltInterfaces": { "type": "array" },
+    "torEndpoints": { "type": "array" },
+    "profiles": { "type": "array" },
+    "sessions": { "type": "array" },
+    "envKeys": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

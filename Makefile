@@ -85,7 +85,7 @@ AUDIO_UNITS_EXPECTED ?=
 ISA_NOTE_SOURCE := src/x86_64_baseline_note.c
 ISA_NOTE_SCRIPT := src/x86_64_baseline_note.ld
 ISA_NOTE_LDFLAGS := -Wl,-T,$(abspath $(ISA_NOTE_SCRIPT))
-SOURCES := src/synapse_settings.c src/scheduler.c src/network.c $(AUDIO_SOURCES) \
+SOURCES := src/synapse_settings.c src/scheduler.c src/network.c src/session_network.c $(AUDIO_SOURCES) \
 	$(SETTINGS_AUDIO_SOURCES) $(ISA_NOTE_SOURCE)
 BROKER_SOURCES := src/audio_broker.c $(AUDIO_SOURCES) $(ISA_NOTE_SOURCE)
 BINARY := $(BUILD_DIR)/synapse-settings
@@ -153,12 +153,15 @@ SCHEDULER_TEST_BIN ?= ../synapse-os-kernel-scheduler-layers/.work/scheduler-buil
 NET_ADAPTER_MOC := $(BUILD_DIR)/moc_network_adapter.cpp
 NET_TEST_MOC := $(BUILD_DIR)/test_network_adapter.moc
 NET_TEST_BINARY := $(BUILD_DIR)/test-network-adapter
+SNET_ADAPTER_MOC := $(BUILD_DIR)/moc_session_network_adapter.cpp
+SNET_TEST_MOC := $(BUILD_DIR)/test_session_network_adapter.moc
+SNET_TEST_BINARY := $(BUILD_DIR)/test-session-network-adapter
 ALL_TARGETS := $(BINARY) $(BROKER_BINARY)
 ifeq ($(GUI_ENABLED),1)
 ALL_TARGETS += $(GUI_BINARY) $(GUI_PLUGIN)
 endif
 
-.PHONY: all cli broker gui qml-plugin qml-module clean test test-audio-units test-scheduler test-network test-gui test-install test-all install license-check
+.PHONY: all cli broker gui qml-plugin qml-module clean test test-audio-units test-scheduler test-network test-session-network test-gui test-install test-all install license-check
 all: $(ALL_TARGETS)
 cli: $(BINARY)
 broker: $(BROKER_BINARY)
@@ -393,6 +396,26 @@ test-network: $(TEST_BINARY) $(NET_TEST_BINARY)
 	TEST_SETTINGS_BIN="$(abspath $(TEST_BINARY))" \
 		$(TEST_ENV) dbus-run-session -- python3 -B tests/network-run.py \
 		--serve-for "$(abspath $(NET_TEST_BINARY))"
+
+$(SNET_ADAPTER_MOC): gui/session_network_adapter.h | $(BUILD_DIR)
+	"$(MOC6)" -f session_network_adapter.h -o "$@" "$<"
+
+$(SNET_TEST_MOC): tests/test_session_network_adapter.cpp | $(BUILD_DIR)
+	"$(MOC6)" -o "$@" "$<"
+
+$(SNET_TEST_BINARY): tests/test_session_network_adapter.cpp gui/session_network_adapter.cpp \
+		gui/session_network_adapter.h $(SNET_ADAPTER_MOC) $(SNET_TEST_MOC) $(TEST_BINARY) | $(BUILD_DIR)
+	$(CXX) $(BASE_CPPFLAGS) $(CPPFLAGS) -DSYNAPSE_SETTINGS_GUI_TEST_HOOKS=1 \
+		$(BASE_CXXFLAGS) $(CXXFLAGS) $(REPRO_FLAGS) $(GUI_CXX_COMPAT) \
+		$(GUI_TEST_COMPAT) -Igui -I$(BUILD_DIR) \
+		$$( $(PKG_CONFIG) --cflags $(GUI_TEST_PACKAGES) ) -o "$@" \
+		tests/test_session_network_adapter.cpp gui/session_network_adapter.cpp $(SNET_ADAPTER_MOC) \
+		$(BASE_LDFLAGS) $(LDFLAGS) \
+		$$( $(PKG_CONFIG) --libs $(GUI_TEST_PACKAGES) ) $(LDLIBS)
+
+test-session-network: $(TEST_BINARY) $(SNET_TEST_BINARY)
+	$(TEST_ENV) dbus-run-session -- python3 -B tests/session-network-run.py \
+		--settings-bin "$(abspath $(TEST_BINARY))" --qt-test-bin "$(abspath $(SNET_TEST_BINARY))" -v
 
 $(THEME_TEST_BINARY): tests/test_theme.cpp gui/theme.cpp gui/theme.h \
 		$(BUILD_DIR)/moc_theme.cpp $(THEME_TEST_MOC) | $(BUILD_DIR)

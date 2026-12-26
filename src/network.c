@@ -876,11 +876,15 @@ static void network_usage(FILE *out) {
           "  synapse-settings network status [--format text|json]\n"
           "  synapse-settings network scan --device DEV_ID [--format text|json]\n"
           "  synapse-settings network plan --action ACTION --target ID [--value true|false] [--format text|json]\n"
-          "  synapse-settings network apply --action ACTION --target ID [--value true|false] [--secret-stdin] --confirm SHA256 --ack synapse-settings/network/v1 [--format text|json]\n",
+          "  synapse-settings network apply --action ACTION --target ID [--value true|false] [--secret-stdin] --confirm SHA256 --ack synapse-settings/network/v1 [--format text|json]\n"
+          "  synapse-settings network session <discover|status|profile-add|profile-remove|assign|unassign|resolve|check-dest|exec> ...\n",
           out);
 }
 
 int settings_network_command(int argc, char **argv) {
+    if (argc >= 2 && strcmp(argv[1], "session") == 0) {
+        return settings_session_network_command(argc - 1, argv + 1);
+    }
     if (argc < 2 || strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0) {
         network_usage(argc < 2 ? stderr : stdout);
         return argc < 2 ? 2 : 0;

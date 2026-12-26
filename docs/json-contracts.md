@@ -188,3 +188,11 @@ independent capability coherence and plan/receipt semantics before atomic
 publication. It never forwards profile/port or GoXLR cohorts,
 acknowledgements, provider IDs, generations, socket paths, raw contract objects
 or transport text to QML.
+
+## Per-Session Network Isolation (`synapse.settings.session-network/v1`)
+
+Schema: [schemas/session-network-v1.schema.json](../schemas/session-network-v1.schema.json) — Decision record: [ADR-0006](adr/0006-per-session-network-isolation.md) — Detailed specification: [session-network-isolation.md](session-network-isolation.md).
+
+`synapse-settings network session <discover|status|profile-add|profile-remove|assign|unassign|resolve|check-dest>` emits locale-neutral `synapse.settings.session-network/v1` JSON documents reporting live availability (`connected` | `disconnected` | `unavailable`), explicit `reason` codes, `failClosed`, `kernelEnforced`, `isolationMechanism`, `plannedKernelMechanisms`, and `physicalProximityAuthenticates: false`.
+
+Tor profiles enforce remote DNS (`dnsMode=socks5h-remote-atyp03`, `atyp=0x03`) and per-session RFC 1929 stream isolation (`rfc1929UserHash` opaque identifier only; raw credentials are never emitted to stdout, logs, or QML). `SynapseSessionNetworkAdapter` exposes only bounded projections to QML.
