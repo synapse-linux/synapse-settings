@@ -398,6 +398,10 @@ test-network: $(TEST_BINARY) $(NET_TEST_BINARY)
 	TEST_SETTINGS_BIN="$(abspath $(TEST_BINARY))" \
 		$(TEST_ENV) dbus-run-session -- python3 -B tests/network-run.py \
 		--serve-for "$(abspath $(NET_TEST_BINARY))"
+ifeq ($(GUI_ENABLED),1)
+	"$(QMLLINT)" --max-warnings 0 gui/qml/NetworkSettingsSection.qml tests/qml/tst_network_settings.qml
+	QT_QPA_PLATFORM=offscreen "$(QMLTESTRUNNER)" -input tests/qml/tst_network_settings.qml
+endif
 
 $(SNET_ADAPTER_MOC): gui/session_network_adapter.h | $(BUILD_DIR)
 	"$(MOC6)" -f session_network_adapter.h -o "$@" "$<"
