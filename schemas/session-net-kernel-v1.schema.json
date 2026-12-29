@@ -31,7 +31,7 @@
     },
     "reason": { "type": "string", "maxLength": 96 },
     "profileId": { "type": "string", "maxLength": 64 },
-    "profileKind": { "type": "string", "enum": ["vpn", "thunderbolt", "tor"] },
+    "profileKind": { "type": "string", "enum": ["vpn", "thunderbolt", "tor", "wlan"] },
     "cgroupPath": { "type": "string", "maxLength": 128 },
     "tableId": { "type": "integer", "minimum": 52000, "maximum": 52999 },
     "fwmark": { "type": "string", "pattern": "^0x[0-9a-f]{4}$" },

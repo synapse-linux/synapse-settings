@@ -142,10 +142,39 @@ class SessionNetKernelHelperTests(unittest.TestCase):
             ("plan", "--profile", "p2", "--kind", "thunderbolt", "--cgroup", "user.slice/a", "--interface", "thunderbolt0", "--peer", "fe80::1"),
             ("plan", "--profile", "p3", "--kind", "tor", "--cgroup", "../escape", "--socks-host", "127.0.0.1"),
             ("plan", "--profile", "p4", "--kind", "tor", "--cgroup", "user.slice/a", "--socks-host", "10.0.0.1"),
+            ("plan", "--profile", "p5", "--kind", "wlan", "--cgroup", "user.slice/a", "--interface", "eth0"),
+            ("plan", "--profile", "p6", "--kind", "wlan", "--cgroup", "user.slice/a", "--interface", "wlan1", "--gateway", "bad-gw"),
         ]
         for args in bad_cases:
             with self.subTest(args=args):
                 self.assertEqual(self.run_helper(*args).returncode, 2)
+
+    def test_wlan_secondary_interface_policy_table_and_killswitch(self) -> None:
+        common = [
+            "--profile", "wlan-sec", "--kind", "wlan",
+            "--cgroup", "user.slice/synapse-shell-wlan2.scope",
+            "--interface", "wlan1", "--gateway", "192.168.2.1", "--format", "json",
+        ]
+        pl = self.run_helper("plan", *common)
+        self.assertEqual(pl.returncode, 0, pl.stderr)
+        pdoc = json.loads(pl.stdout)
+        self.assertEqual(pdoc["profileKind"], "wlan")
+        self.assertFalse(pdoc["touchesGlobalMainTable"])
+        self.assertIn("oifname != \"wlan1\" drop", pdoc["nftRuleset"])
+        sha = pdoc["planSha256"]
+
+        ap = self.run_helper("apply", *common, "--confirm", sha, "--ack", ACK)
+        self.assertEqual(ap.returncode, 0, ap.stdout + ap.stderr)
+        tbl = str(pdoc["tableId"])
+        ip_lines = self.ip_log.read_text(encoding="utf-8").splitlines()
+        self.assertIn(f"ip route replace default via 192.168.2.1 dev wlan1 onlink table {tbl}", ip_lines)
+        self.assertFalse(any("table main" in l or "table 254" in l for l in ip_lines))
+
+        td_pl = json.loads(self.run_helper("plan", "--profile", "wlan-sec", "--kind", "wlan",
+                                           "--cgroup", "user.slice/synapse-shell-wlan2.scope",
+                                           "--interface", "wlan1", "--gateway", "192.168.2.1",
+                                           "--format", "json").stdout)
+        self.assertTrue(len(td_pl["planSha256"]) == 64)
 
 
 if __name__ == "__main__":

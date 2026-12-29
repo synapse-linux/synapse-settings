@@ -92,10 +92,20 @@ TestCase {
             ]
             property var vpnServices: []
             property var thunderboltInterfaces: []
+            property var wlanInterfaces: [
+                { interface: "wlan0", role: "primary", operstate: "up", availability: "connected" },
+                { interface: "wlan1", role: "secondary", operstate: "up", availability: "connected" }
+            ]
             property var torEndpoints: []
+            property var pinnedWlanProfiles: []
 
             function refresh() {
                 refreshCalls += 1
+                return true
+            }
+
+            function addWlanProfile(id, label, iface, gw) {
+                pinnedWlanProfiles = pinnedWlanProfiles.concat([{ id: id, iface: iface }])
                 return true
             }
 
@@ -165,5 +175,11 @@ TestCase {
         view.runDestinationCheck()
         verify(resultLabel.text.indexOf("BLOCKED") >= 0)
         verify(resultLabel.text.indexOf("tor-local-destination-blocked") >= 0)
+
+        const pinWlan1Btn = findChild(view, "pinWlanProfileButton_wlan1")
+        verify(pinWlan1Btn !== null)
+        pinWlan1Btn.clicked()
+        compare(fake.pinnedWlanProfiles.length, 1)
+        compare(fake.pinnedWlanProfiles[0].iface, "wlan1")
     }
 }

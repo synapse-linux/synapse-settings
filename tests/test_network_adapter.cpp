@@ -19,6 +19,8 @@ private slots:
     QCOMPARE(adapter.available(), true);
     QCOMPARE(adapter.managerVersion(), QStringLiteral("1.52.0"));
     QCOMPARE(adapter.devices().size(), 2);
+    QCOMPARE(adapter.wifiDeviceCount(), 1);
+    QCOMPARE(adapter.virtualStaActive(), false);
     QCOMPARE(adapter.wifiNetworks().size(), 2);
     QCOMPARE(adapter.profiles().size(), 2);
 

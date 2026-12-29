@@ -33,6 +33,16 @@ Item {
         return root.mutedColor
     }
 
+    function wifiDeviceList(): var {
+        const out = []
+        if (!root.adapter || !root.adapter.devices) return out
+        const list = root.adapter.devices
+        for (let i = 0; i < list.length; ++i) {
+            if (list[i].kind === "wifi") out.push(list[i])
+        }
+        return out
+    }
+
     Rectangle {
         anchors.fill: parent
         color: root.backgroundColor
@@ -93,13 +103,28 @@ Item {
                     }
 
                     Button {
+                        objectName: "dualWlanToggleButton"
+                        enabled: Boolean(root.adapter && root.adapter.available && root.adapter.wirelessEnabled)
+                        text: root.adapter && (root.adapter.virtualStaActive || root.adapter.wifiDeviceCount >= 2)
+                              ? qsTr("Dual WLAN: ON")
+                              : qsTr("Dual WLAN: OFF")
+                        font.family: root.fontFamily
+                        onClicked: {
+                            if (root.adapter) {
+                                const active = Boolean(root.adapter.virtualStaActive || root.adapter.wifiDeviceCount >= 2)
+                                root.adapter.requestBoolPlan("dual-wlan-toggle", "dual-wlan", !active)
+                            }
+                        }
+                    }
+
+                    Button {
                         objectName: "wifiToggleButton"
                         enabled: Boolean(root.adapter && root.adapter.available && root.adapter.wirelessHardwareEnabled)
                         text: root.adapter && root.adapter.wirelessEnabled ? qsTr("Wi-Fi: ON") : qsTr("Wi-Fi: OFF")
                         font.family: root.fontFamily
                         onClicked: {
                             if (root.adapter) {
-                                root.adapter.requestBoolPlan("wifi-toggle", "wifi", !root.adapter.wirelessEnabled)
+                                root.adapter.requestBoolPlan("wifi-toggle", "wireless", !root.adapter.wirelessEnabled)
                             }
                         }
                     }
@@ -250,7 +275,8 @@ Item {
                                 spacing: 2
 
                                 Text {
-                                    text: devCard.modelData.interface + " [" + devCard.modelData.kind + "]"
+                                    text: devCard.modelData.interface + " [" + devCard.modelData.kind
+                                          + (devCard.modelData.role ? " · " + devCard.modelData.role : "") + "]"
                                     color: root.textColor
                                     font.family: root.fontFamily
                                     font.pixelSize: 13
@@ -325,7 +351,9 @@ Item {
                                 spacing: 2
 
                                 Text {
-                                    text: apCard.modelData.ssid
+                                    text: apCard.modelData.interface
+                                          ? apCard.modelData.ssid + " [" + apCard.modelData.interface + "]"
+                                          : apCard.modelData.ssid
                                     color: root.textColor
                                     font.family: root.fontFamily
                                     font.pixelSize: 13
@@ -417,9 +445,30 @@ Item {
                                 onClicked: if (root.adapter) root.adapter.requestBoolPlan("set-autoconnect", profCard.modelData.id, !profCard.modelData.autoconnect)
                             }
 
+                            Repeater {
+                                model: (!profCard.modelData.active && profCard.modelData.kind === "wifi"
+                                        && root.wifiDeviceList().length >= 2)
+                                       ? root.wifiDeviceList()
+                                       : []
+
+                                delegate: Button {
+                                    id: connectWifiSlotBtn
+                                    required property var modelData
+                                    objectName: "connectProfileOn_" + profCard.modelData.id + "_" + connectWifiSlotBtn.modelData.interface
+                                    text: qsTr("Connect (%1)").arg(connectWifiSlotBtn.modelData.interface)
+                                    font.family: root.fontFamily
+                                    onClicked: {
+                                        if (root.adapter) {
+                                            root.adapter.requestPlanOnDevice("connect-profile", profCard.modelData.id, connectWifiSlotBtn.modelData.id)
+                                        }
+                                    }
+                                }
+                            }
+
                             Button {
                                 objectName: "connectProfileButton_" + profCard.modelData.id
                                 visible: !profCard.modelData.active
+                                         && !(profCard.modelData.kind === "wifi" && root.wifiDeviceList().length >= 2)
                                 text: qsTr("Connect")
                                 font.family: root.fontFamily
                                 onClicked: if (root.adapter) root.adapter.requestPlan("connect-profile", profCard.modelData.id)

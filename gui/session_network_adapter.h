@@ -17,6 +17,7 @@ class SynapseSessionNetworkAdapter : public QObject {
   Q_PROPERTY(QVariantList sessions READ sessions NOTIFY changed)
   Q_PROPERTY(QVariantList vpnServices READ vpnServices NOTIFY changed)
   Q_PROPERTY(QVariantList thunderboltInterfaces READ thunderboltInterfaces NOTIFY changed)
+  Q_PROPERTY(QVariantList wlanInterfaces READ wlanInterfaces NOTIFY changed)
   Q_PROPERTY(QVariantList torEndpoints READ torEndpoints NOTIFY changed)
   Q_PROPERTY(bool kernelEnforced READ kernelEnforced NOTIFY changed)
   Q_PROPERTY(QString diagnostic READ diagnostic NOTIFY changed)
@@ -28,11 +29,15 @@ public:
   QVariantList sessions() const { return sessions_; }
   QVariantList vpnServices() const { return vpnServices_; }
   QVariantList thunderboltInterfaces() const { return thunderboltInterfaces_; }
+  QVariantList wlanInterfaces() const { return wlanInterfaces_; }
   QVariantList torEndpoints() const { return torEndpoints_; }
   bool kernelEnforced() const { return kernelEnforced_; }
   QString diagnostic() const { return diagnostic_; }
 
   Q_INVOKABLE bool refresh();
+  Q_INVOKABLE bool addWlanProfile(const QString &id, const QString &label,
+                                  const QString &interfaceName,
+                                  const QString &gateway = QString());
   Q_INVOKABLE bool assignSession(const QString &sessionId, const QString &profileId,
                                  const QString &windowId = QString());
   Q_INVOKABLE bool unassignSession(const QString &sessionId);
@@ -55,6 +60,7 @@ private:
   QVariantList sessions_;
   QVariantList vpnServices_;
   QVariantList thunderboltInterfaces_;
+  QVariantList wlanInterfaces_;
   QVariantList torEndpoints_;
   bool kernelEnforced_ = false;
   QString diagnostic_;

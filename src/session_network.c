@@ -58,7 +58,8 @@ typedef enum {
     PROF_DIRECT = 0,
     PROF_VPN = 1,
     PROF_THUNDERBOLT = 2,
-    PROF_TOR = 3
+    PROF_TOR = 3,
+    PROF_WLAN = 4
 } snet_kind;
 
 typedef struct {
@@ -67,9 +68,10 @@ typedef struct {
     char label[SNET_LABEL_LEN];
     bool fail_closed;
 
-    /* VPN fields */
+    /* VPN & WLAN fields */
     char vpn_service[SNET_LABEL_LEN];
     char iface[SNET_IFACE_LEN];
+    char gateway[48];
 
     /* Thunderbolt fields */
     char peer_addr[SNET_ADDR_LEN];
@@ -110,6 +112,14 @@ typedef struct {
 } disc_tb;
 
 typedef struct {
+    char iface[SNET_IFACE_LEN];
+    bool up;
+    unsigned mtu;
+    char operstate[24];
+    char role[16];
+} disc_wlan;
+
+typedef struct {
     char host[48];
     uint16_t port;
     bool reachable;
@@ -122,6 +132,8 @@ typedef struct {
     size_t vpn_count;
     disc_tb tbs[SNET_MAX_DISCOVERED];
     size_t tb_count;
+    disc_wlan wlans[SNET_MAX_DISCOVERED];
+    size_t wlan_count;
     disc_tor tors[8];
     size_t tor_count;
     bool nm_available;
@@ -167,6 +179,7 @@ static const char *kind_name(snet_kind k) {
     case PROF_VPN: return "vpn";
     case PROF_THUNDERBOLT: return "thunderbolt";
     case PROF_TOR: return "tor";
+    case PROF_WLAN: return "wlan";
     default: return "direct";
     }
 }
@@ -177,6 +190,7 @@ static bool parse_kind(const char *s, snet_kind *out) {
     if (strcmp(s, "vpn") == 0) { *out = PROF_VPN; return true; }
     if (strcmp(s, "thunderbolt") == 0) { *out = PROF_THUNDERBOLT; return true; }
     if (strcmp(s, "tor") == 0) { *out = PROF_TOR; return true; }
+    if (strcmp(s, "wlan") == 0) { *out = PROF_WLAN; return true; }
     return false;
 }
 
@@ -235,6 +249,18 @@ static bool is_tb_iface_name(const char *s) {
     return strncmp(s, "thunderbolt", 11) == 0 ||
            strncmp(s, "tb", 2) == 0 ||
            strncmp(s, "bridge", 6) == 0;
+}
+
+static bool is_wlan_iface_name(const char *s) {
+    if (!valid_iface_chars(s)) return false;
+    return strncmp(s, "wl", 2) == 0;
+}
+
+static bool valid_ipv4_gateway(const char *addr) {
+    if (!addr || !*addr) return true;
+    if (strnlen(addr, 48U) >= 48U) return false;
+    struct in_addr v4;
+    return inet_pton(AF_INET, addr, &v4) == 1 && v4.s_addr != 0;
 }
 
 static bool valid_tb_peer_addr(const char *addr) {
@@ -434,6 +460,8 @@ static int store_load(snet_store *st) {
                 copy_trunc(item.vpn_service, sizeof(item.vpn_service), json_object_get_string(o));
             if (json_object_object_get_ex(p, "interface", &o) && json_object_is_type(o, json_type_string))
                 copy_trunc(item.iface, sizeof(item.iface), json_object_get_string(o));
+            if (json_object_object_get_ex(p, "gateway", &o) && json_object_is_type(o, json_type_string))
+                copy_trunc(item.gateway, sizeof(item.gateway), json_object_get_string(o));
             if (json_object_object_get_ex(p, "peerAddress", &o) && json_object_is_type(o, json_type_string))
                 copy_trunc(item.peer_addr, sizeof(item.peer_addr), json_object_get_string(o));
             if (json_object_object_get_ex(p, "mtuHint", &o) && json_object_is_type(o, json_type_int)) {
@@ -499,6 +527,7 @@ static int store_save(const snet_store *st) {
         json_object_object_add(o, "failClosed", json_object_new_boolean(p->fail_closed));
         if (p->vpn_service[0]) json_object_object_add(o, "vpnService", json_object_new_string(p->vpn_service));
         if (p->iface[0]) json_object_object_add(o, "interface", json_object_new_string(p->iface));
+        if (p->gateway[0]) json_object_object_add(o, "gateway", json_object_new_string(p->gateway));
         if (p->peer_addr[0]) json_object_object_add(o, "peerAddress", json_object_new_string(p->peer_addr));
         if (p->mtu_hint > 0U) json_object_object_add(o, "mtuHint", json_object_new_int((int)p->mtu_hint));
         if (p->socks_host[0]) json_object_object_add(o, "socksHost", json_object_new_string(p->socks_host));
@@ -598,7 +627,8 @@ static void discover_sysfs_interfaces(snet_discovery *d) {
 
         bool is_vpn = is_vpn_iface_name(name);
         bool is_tb = is_tb_iface_name(name);
-        if (!is_vpn && !is_tb) continue;
+        bool is_wlan = is_wlan_iface_name(name);
+        if (!is_vpn && !is_tb && !is_wlan) continue;
 
         char p_state[PATH_MAX], p_mtu[PATH_MAX], p_flags[PATH_MAX];
         char oper[24] = "down", mtu_s[24] = "0", flags_s[24] = "0";
@@ -634,8 +664,31 @@ static void discover_sysfs_interfaces(snet_discovery *d) {
             tb->up = is_up;
             tb->mtu = mtu;
         }
+        if (is_wlan && d->wlan_count < SNET_MAX_DISCOVERED) {
+            disc_wlan *wl = &d->wlans[d->wlan_count++];
+            memset(wl, 0, sizeof(*wl));
+            copy_trunc(wl->iface, sizeof(wl->iface), name);
+            copy_trunc(wl->operstate, sizeof(wl->operstate), oper);
+            copy_trunc(wl->role, sizeof(wl->role),
+                       strcmp(name, "wlan0") == 0 ? "primary" : "secondary");
+            wl->up = is_up;
+            wl->mtu = mtu;
+        }
     }
     closedir(dir);
+
+    /* Ensure deterministic ordering: primary wlan0 before secondary wlan1/wlx* */
+    for (size_t i = 0U; i < d->wlan_count; ++i) {
+        for (size_t k = i + 1U; k < d->wlan_count; ++k) {
+            if (strcmp(d->wlans[k].iface, d->wlans[i].iface) < 0) {
+                disc_wlan tmp = d->wlans[i];
+                d->wlans[i] = d->wlans[k];
+                d->wlans[k] = tmp;
+            }
+        }
+        copy_trunc(d->wlans[i].role, sizeof(d->wlans[i].role),
+                   i == 0U ? "primary" : "secondary");
+    }
 }
 
 static int snet_call_no_autostart(sd_bus *bus, const char *dest, const char *path,
@@ -998,6 +1051,33 @@ static void evaluate_profile(const snet_profile *p, const snet_discovery *d,
         return;
     }
 
+    if (p->kind == PROF_WLAN) {
+        ev->isolation_mechanism = "interface-bind-guard";
+        bool found = false;
+        bool up = false;
+        for (size_t i = 0U; i < d->wlan_count; ++i) {
+            if (strcmp(d->wlans[i].iface, p->iface) == 0) {
+                found = true;
+                up = d->wlans[i].up;
+                break;
+            }
+        }
+        if (found && up) {
+            ev->availability = "connected";
+            copy_trunc(ev->reason, sizeof(ev->reason), "ok");
+            ev->admitted = true;
+        } else if (!found) {
+            ev->availability = "unavailable";
+            copy_trunc(ev->reason, sizeof(ev->reason), "wlan-interface-missing");
+            ev->admitted = !p->fail_closed;
+        } else {
+            ev->availability = "disconnected";
+            copy_trunc(ev->reason, sizeof(ev->reason), "wlan-interface-down");
+            ev->admitted = !p->fail_closed;
+        }
+        return;
+    }
+
     if (p->kind == PROF_TOR) {
         ev->isolation_mechanism = "process-socks5h-rfc1929";
         ev->dns_mode = "socks5h-remote-atyp03";
@@ -1166,6 +1246,19 @@ static json_object *discovery_to_json(const snet_discovery *d) {
     }
     json_object_object_add(root, "thunderboltInterfaces", tbs);
 
+    json_object *wlans = json_object_new_array();
+    for (size_t i = 0U; i < d->wlan_count; ++i) {
+        json_object *o = json_object_new_object();
+        json_object_object_add(o, "interface", json_object_new_string(d->wlans[i].iface));
+        json_object_object_add(o, "operstate", json_object_new_string(d->wlans[i].operstate));
+        json_object_object_add(o, "mtu", json_object_new_int((int)d->wlans[i].mtu));
+        json_object_object_add(o, "role", json_object_new_string(d->wlans[i].role));
+        json_object_object_add(o, "availability",
+                               json_object_new_string(d->wlans[i].up ? "connected" : "disconnected"));
+        json_object_array_add(wlans, o);
+    }
+    json_object_object_add(root, "wlanInterfaces", wlans);
+
     json_object *tors = json_object_new_array();
     for (size_t i = 0U; i < d->tor_count; ++i) {
         json_object *o = json_object_new_object();
@@ -1205,6 +1298,7 @@ static json_object *status_to_json(const snet_store *st, const snet_discovery *d
         json_object_object_add(o, "isolationMechanism", json_object_new_string(ev.isolation_mechanism));
         if (p->vpn_service[0]) json_object_object_add(o, "vpnService", json_object_new_string(p->vpn_service));
         if (p->iface[0]) json_object_object_add(o, "interface", json_object_new_string(p->iface));
+        if (p->gateway[0]) json_object_object_add(o, "gateway", json_object_new_string(p->gateway));
         if (p->peer_addr[0]) json_object_object_add(o, "peerAddress", json_object_new_string(p->peer_addr));
         if (p->mtu_hint > 0U) json_object_object_add(o, "mtuHint", json_object_new_int((int)p->mtu_hint));
         if (p->kind == PROF_TOR) {
@@ -1265,7 +1359,7 @@ static void session_net_usage(FILE *out) {
     fputs("Usage:\n"
           "  synapse-settings network session discover [--format text|json]\n"
           "  synapse-settings network session status [--format text|json]\n"
-          "  synapse-settings network session profile-add --id ID --kind direct|vpn|thunderbolt|tor --label LABEL [options]\n"
+          "  synapse-settings network session profile-add --id ID --kind direct|vpn|thunderbolt|tor|wlan --label LABEL [options]\n"
           "  synapse-settings network session profile-remove --id ID [--format text|json]\n"
           "  synapse-settings network session assign --session SID --profile PID [--window WID] [--format text|json]\n"
           "  synapse-settings network session unassign --session SID [--format text|json]\n"
@@ -1369,6 +1463,7 @@ int settings_session_network_command(int argc, char **argv) {
             (void)unsetenv("HTTP_PROXY");
             (void)unsetenv("http_proxy");
             if (prof->iface[0]) (void)setenv("SYNAPSE_NET_INTERFACE", prof->iface, 1);
+            if (prof->gateway[0]) (void)setenv("SYNAPSE_NET_GATEWAY", prof->gateway, 1);
             if (prof->vpn_service[0]) (void)setenv("SYNAPSE_NET_VPN_SERVICE", prof->vpn_service, 1);
             if (prof->peer_addr[0]) (void)setenv("SYNAPSE_NET_PEER_ADDR", prof->peer_addr, 1);
             if (prof->mtu_hint > 0U) {
@@ -1388,7 +1483,7 @@ int settings_session_network_command(int argc, char **argv) {
 
     /* Parse common flags for non-exec subcommands */
     const char *id = NULL, *kind_s = NULL, *label = NULL;
-    const char *vpn_svc = NULL, *iface = NULL, *peer_addr = NULL;
+    const char *vpn_svc = NULL, *iface = NULL, *gateway = NULL, *peer_addr = NULL;
     const char *socks_host = NULL, *session_id = NULL, *window_id = "", *profile_id = NULL;
     const char *host = NULL;
     uint64_t mtu = 0, socks_port = 0, port = 443;
@@ -1406,6 +1501,7 @@ int settings_session_network_command(int argc, char **argv) {
         else if (strcmp(argv[i], "--label") == 0 && i + 1 < argc) label = argv[++i];
         else if (strcmp(argv[i], "--vpn-service") == 0 && i + 1 < argc) vpn_svc = argv[++i];
         else if (strcmp(argv[i], "--interface") == 0 && i + 1 < argc) iface = argv[++i];
+        else if (strcmp(argv[i], "--gateway") == 0 && i + 1 < argc) gateway = argv[++i];
         else if (strcmp(argv[i], "--peer") == 0 && i + 1 < argc) peer_addr = argv[++i];
         else if (strcmp(argv[i], "--mtu") == 0 && i + 1 < argc) {
             if (!parse_u64_strict(argv[++i], &mtu)) { emit_error(sub, "invalid-mtu", json_fmt); return 2; }
@@ -1460,6 +1556,11 @@ int settings_session_network_command(int argc, char **argv) {
                 printf("  %s operstate=%s mtu=%u state=%s\n", disc->tbs[i].iface,
                        disc->tbs[i].operstate, disc->tbs[i].mtu,
                        disc->tbs[i].up ? "connected" : "disconnected");
+            printf("wlan_interfaces: %zu\n", disc->wlan_count);
+            for (size_t i = 0U; i < disc->wlan_count; ++i)
+                printf("  %s role=%s operstate=%s mtu=%u state=%s\n", disc->wlans[i].iface,
+                       disc->wlans[i].role, disc->wlans[i].operstate, disc->wlans[i].mtu,
+                       disc->wlans[i].up ? "connected" : "disconnected");
             printf("tor_endpoints: %zu\n", disc->tor_count);
             for (size_t i = 0U; i < disc->tor_count; ++i)
                 printf("  %s:%u state=%s rfc1929=%s reason=%s\n", disc->tors[i].host,
@@ -1562,6 +1663,17 @@ int settings_session_network_command(int argc, char **argv) {
             copy_str(np.socks_host, sizeof(np.socks_host), th);
             np.socks_port = (uint16_t)tp;
             np.allow_local_exception = allow_local_exc;
+        } else if (kind == PROF_WLAN) {
+            if (!iface || !is_wlan_iface_name(iface) || !copy_str(np.iface, sizeof(np.iface), iface)) {
+                emit_error(sub, "invalid-wlan-interface", json_fmt);
+                rc = 2;
+                goto done;
+            }
+            if (gateway && (!valid_ipv4_gateway(gateway) || !copy_str(np.gateway, sizeof(np.gateway), gateway))) {
+                emit_error(sub, "invalid-wlan-gateway", json_fmt);
+                rc = 2;
+                goto done;
+            }
         }
 
         bool replaced = false;
@@ -1730,6 +1842,8 @@ int settings_session_network_command(int argc, char **argv) {
                 json_object_array_add(ek, json_object_new_string("NO_PROXY"));
             } else if (prof && prof->iface[0]) {
                 json_object_array_add(ek, json_object_new_string("SYNAPSE_NET_INTERFACE"));
+                if (prof->gateway[0])
+                    json_object_array_add(ek, json_object_new_string("SYNAPSE_NET_GATEWAY"));
             }
             json_object_object_add(o, "envKeys", ek);
             emit_json(o);

@@ -25,6 +25,9 @@ QProcessEnvironment restrictedNetEnv() {
            "LD_LIBRARY_PATH",
            "DBUS_SESSION_BUS_ADDRESS",
            "SYNAPSE_SETTINGS_TEST_NM_BUS",
+           "SYNAPSE_SETTINGS_TEST_SYS_NET",
+           "SYNAPSE_SETTINGS_TEST_DUAL_WLAN_STATE",
+           "SYNAPSE_SETTINGS_TEST_DUAL_WLAN_BIN",
        }) {
     const QByteArray v = qgetenv(name);
     if (!v.isEmpty() && v.size() < 4096 && !v.contains('\0'))
@@ -36,6 +39,7 @@ QProcessEnvironment restrictedNetEnv() {
 
 bool isValidAction(const QString &action) {
   return action == QLatin1String("wifi-toggle") ||
+         action == QLatin1String("dual-wlan-toggle") ||
          action == QLatin1String("connect-profile") ||
          action == QLatin1String("disconnect-device") ||
          action == QLatin1String("connect-wifi") ||
@@ -54,6 +58,7 @@ SynapseNetworkAdapter::SynapseNetworkAdapter(QObject *parent)
 void SynapseNetworkAdapter::clearPlan() {
   plannedAction_.clear();
   plannedTargetId_.clear();
+  plannedDeviceId_.clear();
   plannedHasBool_ = false;
   plannedBoolValue_ = false;
   planRequiresSecret_ = false;
@@ -91,6 +96,25 @@ bool SynapseNetworkAdapter::requestPlan(const QString &action, const QString &ta
                     QStringLiteral("plan"));
 }
 
+bool SynapseNetworkAdapter::requestPlanOnDevice(const QString &action,
+                                                const QString &targetId,
+                                                const QString &deviceId) {
+  clearPlan();
+  if (!isValidAction(action) || targetId.isEmpty() || targetId.size() > 64 ||
+      deviceId.isEmpty() || deviceId.size() > 32) {
+    status_ = QStringLiteral("rejected");
+    diagnostic_ = QStringLiteral("Invalid network action, target, or device.");
+    emit changed();
+    return false;
+  }
+  return runCommand({QStringLiteral("network"), QStringLiteral("plan"),
+                     QStringLiteral("--action"), action,
+                     QStringLiteral("--target"), targetId,
+                     QStringLiteral("--device"), deviceId,
+                     QStringLiteral("--format"), QStringLiteral("json")},
+                    QStringLiteral("plan"));
+}
+
 bool SynapseNetworkAdapter::requestBoolPlan(const QString &action, const QString &targetId, bool value) {
   clearPlan();
   if (!isValidAction(action) || targetId.isEmpty() || targetId.size() > 64) {
@@ -116,6 +140,7 @@ bool SynapseNetworkAdapter::confirmApply(const QString &secret) {
   }
   const QString action = plannedAction_;
   const QString target = plannedTargetId_;
+  const QString devId = plannedDeviceId_;
   const bool hasBool = plannedHasBool_;
   const bool boolVal = plannedBoolValue_;
   const bool needsSecret = planRequiresSecret_;
@@ -130,6 +155,9 @@ bool SynapseNetworkAdapter::confirmApply(const QString &secret) {
       QStringLiteral("--target"),
       target,
   };
+  if (!devId.isEmpty()) {
+    args << QStringLiteral("--device") << devId;
+  }
   if (hasBool) {
     args << QStringLiteral("--value")
          << (boolVal ? QStringLiteral("true") : QStringLiteral("false"));
@@ -216,8 +244,30 @@ bool SynapseNetworkAdapter::runCommand(const QStringList &args, const QString &e
   wirelessHardwareEnabled_ = mgr.value(QStringLiteral("wirelessHardwareEnabled")).toBool(false);
 
   devices_.clear();
+  int fallbackWifiCount = 0;
+  int fallbackConnectedWifi = 0;
   for (const QJsonValue &v : root.value(QStringLiteral("devices")).toArray()) {
-    if (v.isObject()) devices_.append(v.toObject().toVariantMap());
+    if (v.isObject()) {
+      const QVariantMap dm = v.toObject().toVariantMap();
+      if (dm.value(QStringLiteral("kind")).toString() == QLatin1String("wifi")) {
+        ++fallbackWifiCount;
+        if (dm.value(QStringLiteral("state")).toString() == QLatin1String("activated"))
+          ++fallbackConnectedWifi;
+      }
+      devices_.append(dm);
+    }
+  }
+  if (root.value(QStringLiteral("dualWlan")).isObject()) {
+    const QJsonObject dw = root.value(QStringLiteral("dualWlan")).toObject();
+    wifiDeviceCount_ = dw.value(QStringLiteral("wifiDeviceCount")).toInt(fallbackWifiCount);
+    connectedWifiCount_ = dw.value(QStringLiteral("connectedWifiCount")).toInt(fallbackConnectedWifi);
+    virtualStaActive_ = dw.value(QStringLiteral("virtualStaActive")).toBool(false);
+    dualWlanPersisted_ = dw.value(QStringLiteral("persisted")).toBool(false);
+  } else {
+    wifiDeviceCount_ = fallbackWifiCount;
+    connectedWifiCount_ = fallbackConnectedWifi;
+    virtualStaActive_ = false;
+    dualWlanPersisted_ = false;
   }
   wifiNetworks_.clear();
   for (const QJsonValue &v : root.value(QStringLiteral("wifiNetworks")).toArray()) {
@@ -236,6 +286,7 @@ bool SynapseNetworkAdapter::runCommand(const QStringList &args, const QString &e
     if (isValidAction(act) && !tgt.isEmpty() && sha.size() == 64) {
       plannedAction_ = act;
       plannedTargetId_ = tgt;
+      plannedDeviceId_ = po.value(QStringLiteral("deviceId")).toString();
       plannedHasBool_ = po.value(QStringLiteral("valueBool")).isBool();
       plannedBoolValue_ = po.value(QStringLiteral("valueBool")).toBool(false);
       planRequiresSecret_ = po.value(QStringLiteral("requiresSecret")).toBool(false);

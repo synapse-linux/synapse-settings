@@ -233,7 +233,86 @@ Item {
                 }
             }
 
-            // Configured Connection Profiles (Direct / VPN / Thunderbolt / Tor)
+            // Discovered Wireless Interfaces for Per-Session Pinning (Dual-WLAN)
+            Text {
+                visible: Boolean(root.adapter && root.adapter.wlanInterfaces && root.adapter.wlanInterfaces.length > 0)
+                text: qsTr("Wireless Interfaces for Session Binding (%1)")
+                          .arg(root.adapter && root.adapter.wlanInterfaces ? root.adapter.wlanInterfaces.length : 0)
+                color: root.textColor
+                font.family: root.fontFamily
+                font.pixelSize: 14
+                font.bold: true
+            }
+
+            ColumnLayout {
+                objectName: "wlanInterfaceListColumn"
+                visible: Boolean(root.adapter && root.adapter.wlanInterfaces && root.adapter.wlanInterfaces.length > 0)
+                Layout.fillWidth: true
+                spacing: 8
+
+                Repeater {
+                    model: root.adapter && root.adapter.wlanInterfaces ? root.adapter.wlanInterfaces : []
+
+                    delegate: Rectangle {
+                        id: wlanCard
+                        required property var modelData
+                        objectName: "wlanCard_" + wlanCard.modelData.interface
+                        Layout.fillWidth: true
+                        implicitHeight: wlanRow.implicitHeight + 18
+                        radius: root.radius
+                        color: root.surfaceColor
+                        border.width: 1
+                        border.color: wlanCard.modelData.availability === "connected" ? root.okColor : root.borderColor
+
+                        RowLayout {
+                            id: wlanRow
+                            anchors.fill: parent
+                            anchors.margins: 9
+                            spacing: 10
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    text: wlanCard.modelData.interface + " [" + wlanCard.modelData.role + "]"
+                                    color: root.textColor
+                                    font.family: root.fontFamily
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                }
+
+                                Text {
+                                    text: qsTr("Operstate: %1 | Availability: %2")
+                                              .arg(wlanCard.modelData.operstate)
+                                              .arg(wlanCard.modelData.availability)
+                                    color: root.availabilityColor(wlanCard.modelData.availability)
+                                    font.family: root.fontFamily
+                                    font.pixelSize: 11
+                                }
+                            }
+
+                            Button {
+                                objectName: "pinWlanProfileButton_" + wlanCard.modelData.interface
+                                text: qsTr("Bind Profile")
+                                font.family: root.fontFamily
+                                onClicked: {
+                                    if (root.adapter) {
+                                        root.adapter.addWlanProfile(
+                                            "wlan-" + wlanCard.modelData.interface,
+                                            "WLAN " + wlanCard.modelData.interface,
+                                            wlanCard.modelData.interface,
+                                            ""
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Configured Connection Profiles (Direct / VPN / Thunderbolt / Tor / WLAN)
             Text {
                 text: qsTr("Connection Profiles (%1)").arg(root.adapter ? root.adapter.profiles.length : 0)
                 color: root.textColor

@@ -38,7 +38,8 @@
 typedef enum {
     KPROF_VPN = 1,
     KPROF_THUNDERBOLT = 2,
-    KPROF_TOR = 3
+    KPROF_TOR = 3,
+    KPROF_WLAN = 4
 } kernel_prof_kind;
 
 typedef struct {
@@ -55,6 +56,7 @@ typedef struct {
     kernel_prof_kind kind;
     char cgroup_path[128];
     char iface[33];
+    char gateway[48];
     char peer_addr[80];
     char socks_host[48];
     uint16_t socks_port;
@@ -121,6 +123,17 @@ static bool is_tb_iface(const char *s) {
            strncmp(s, "bridge", 6) == 0;
 }
 
+static bool is_wlan_iface(const char *s) {
+    if (!valid_iface_chars(s)) return false;
+    return strncmp(s, "wl", 2) == 0;
+}
+
+static bool valid_ipv4_gw(const char *addr) {
+    if (!addr || !*addr) return true;
+    struct in_addr v4;
+    return inet_pton(AF_INET, addr, &v4) == 1 && v4.s_addr != 0;
+}
+
 static bool valid_cgroup_rel(const char *p) {
     if (!p) return false;
     size_t len = strnlen(p, 128U);
@@ -183,6 +196,7 @@ static const char *kind_str(kernel_prof_kind k) {
     case KPROF_VPN: return "vpn";
     case KPROF_THUNDERBOLT: return "thunderbolt";
     case KPROF_TOR: return "tor";
+    case KPROF_WLAN: return "wlan";
     default: return "vpn";
     }
 }
@@ -279,7 +293,7 @@ static int build_kernel_plan(kernel_plan *p, bool teardown) {
     p->cap_net_admin = has_cap_net_admin();
 
     if (teardown) {
-        if (p->kind == KPROF_VPN || p->kind == KPROF_THUNDERBOLT) {
+        if (p->kind == KPROF_VPN || p->kind == KPROF_THUNDERBOLT || p->kind == KPROF_WLAN) {
             kernel_op *r1 = add_op(p, "delete-policy-rule", "ip", false);
             op_arg(r1, "ip"); op_arg(r1, "rule"); op_arg(r1, "del");
             op_arg(r1, "fwmark"); op_arg(r1, p->fwmark_hex);
@@ -396,6 +410,45 @@ static int build_kernel_plan(kernel_plan *p, bool teardown) {
 
             kernel_op *o1 = add_op(p, "install-nft-tor-killswitch", "nft", true);
             op_arg(o1, "nft"); op_arg(o1, "-f"); op_arg(o1, "-");
+        } else if (p->kind == KPROF_WLAN) {
+            kernel_op *o1 = add_op(p, "install-isolated-wlan-route", "ip", false);
+            op_arg(o1, "ip"); op_arg(o1, "route"); op_arg(o1, "replace");
+            op_arg(o1, "default");
+            if (p->gateway[0]) {
+                op_arg(o1, "via"); op_arg(o1, p->gateway);
+            }
+            op_arg(o1, "dev"); op_arg(o1, p->iface);
+            if (p->gateway[0]) op_arg(o1, "onlink");
+            op_arg(o1, "table"); op_arg(o1, tbl_s);
+
+            kernel_op *o2 = add_op(p, "install-fwmark-rule", "ip", false);
+            op_arg(o2, "ip"); op_arg(o2, "rule"); op_arg(o2, "add");
+            op_arg(o2, "fwmark"); op_arg(o2, p->fwmark_hex);
+            op_arg(o2, "lookup"); op_arg(o2, tbl_s);
+            op_arg(o2, "priority"); op_arg(o2, prio_s);
+
+            kernel_op *o3 = add_op(p, "install-blackhole-killswitch", "ip", false);
+            op_arg(o3, "ip"); op_arg(o3, "rule"); op_arg(o3, "add");
+            op_arg(o3, "fwmark"); op_arg(o3, p->fwmark_hex);
+            op_arg(o3, "blackhole"); op_arg(o3, "priority"); op_arg(o3, kill_prio_s);
+
+            snprintf(p->nft_ruleset, sizeof(p->nft_ruleset),
+                     "table inet %s {\n"
+                     "  chain route_mark {\n"
+                     "    type route hook output priority mangle; policy accept;\n"
+                     "    socket cgroupv2 level %u \"%s\" meta mark set %s\n"
+                     "  }\n"
+                     "  chain killswitch {\n"
+                     "    type filter hook output priority filter; policy accept;\n"
+                     "    meta mark %s oifname \"lo\" accept\n"
+                     "    meta mark %s oifname != \"%s\" drop\n"
+                     "  }\n"
+                     "}\n",
+                     p->nft_table, lvl, p->cgroup_path, p->fwmark_hex,
+                     p->fwmark_hex, p->fwmark_hex, p->iface);
+
+            kernel_op *o4 = add_op(p, "install-nft-wlan-killswitch", "nft", true);
+            op_arg(o4, "nft"); op_arg(o4, "-f"); op_arg(o4, "-");
         }
     }
 
@@ -533,8 +586,8 @@ static void print_plan(const kernel_plan *p, const char *op_name, const char *st
 
 static void usage(FILE *out) {
     fputs("Usage:\n"
-          "  synapse-session-net-helper <plan|apply|teardown> --profile ID --kind vpn|thunderbolt|tor \\\n"
-          "    --cgroup REL_CGROUP [--interface IFACE] [--peer ADDR] [--socks-host 127.0.0.1|::1] [--socks-port PORT] \\\n"
+          "  synapse-session-net-helper <plan|apply|teardown> --profile ID --kind vpn|thunderbolt|tor|wlan \\\n"
+          "    --cgroup REL_CGROUP [--interface IFACE] [--gateway IPV4] [--peer ADDR] [--socks-host 127.0.0.1|::1] [--socks-port PORT] \\\n"
           "    [--dry-run] [--confirm SHA256 --ack synapse-settings/session-net-kernel/v1] [--format text|json]\n",
           out);
 }
@@ -571,6 +624,7 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--kind") == 0 && i + 1 < argc) kind_s = argv[++i];
         else if (strcmp(argv[i], "--cgroup") == 0 && i + 1 < argc) copy_trunc(p->cgroup_path, sizeof(p->cgroup_path), argv[++i]);
         else if (strcmp(argv[i], "--interface") == 0 && i + 1 < argc) copy_trunc(p->iface, sizeof(p->iface), argv[++i]);
+        else if (strcmp(argv[i], "--gateway") == 0 && i + 1 < argc) copy_trunc(p->gateway, sizeof(p->gateway), argv[++i]);
         else if (strcmp(argv[i], "--peer") == 0 && i + 1 < argc) copy_trunc(p->peer_addr, sizeof(p->peer_addr), argv[++i]);
         else if (strcmp(argv[i], "--socks-host") == 0 && i + 1 < argc) copy_trunc(p->socks_host, sizeof(p->socks_host), argv[++i]);
         else if (strcmp(argv[i], "--socks-port") == 0 && i + 1 < argc) {
@@ -616,6 +670,13 @@ int main(int argc, char **argv) {
         if (strcmp(p->socks_host, "127.0.0.1") != 0 && strcmp(p->socks_host, "::1") != 0) {
             free(p);
             fputs("synapse-session-net-helper: tor requires loopback --socks-host (127.0.0.1 or ::1)\n", stderr);
+            return 2;
+        }
+    } else if (strcmp(kind_s, "wlan") == 0) {
+        p->kind = KPROF_WLAN;
+        if (!is_wlan_iface(p->iface) || !valid_ipv4_gw(p->gateway)) {
+            free(p);
+            fputs("synapse-session-net-helper: wlan requires valid --interface (wl*) and optional IPv4 --gateway\n", stderr);
             return 2;
         }
     } else {
