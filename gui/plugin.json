@@ -1,101 +1,92 @@
 {
-  "schema": "synapse.graphics.plugin-manifest/v1",
+  "schema": "synapse.graphical-plugin-manifest/v1",
   "id": "org.synapse.settings",
   "version": "1.1.0-alpha.1",
-  "supportedHostApi": ">=0.1 <1.0",
-  "license": "MIT",
-  "titleId": "settings.app.title",
-  "descriptionId": "settings.app.description",
-  "surfaces": [
-    "application-window",
-    "settings-section",
-    "popup-host"
-  ],
-  "entryPoint": "Main.qml",
-  "qmlModules": [
+  "hostApi": {
+    "id": "synapse.shell.graphical-plugin",
+    "minimumVersion": 1,
+    "maximumVersion": 1
+  },
+  "dependencies": [
     {
-      "name": "Synapse.Settings.Audio",
-      "version": "1.0",
+      "id": "synapse.settings",
+      "api": "synapse.settings.sections/v1",
       "required": true
     },
     {
-      "name": "Synapse.Settings.System",
-      "version": "1.0",
-      "required": false
+      "id": "synapse.settings.audio",
+      "api": "synapse.settings.audio/v1",
+      "required": true
+    },
+    {
+      "id": "synapse.settings.network",
+      "api": "synapse.settings.network/v1",
+      "required": true
+    },
+    {
+      "id": "synapse.settings.session-network",
+      "api": "synapse.settings.session-network/v1",
+      "required": true
+    },
+    {
+      "id": "synapse.settings.scheduler",
+      "api": "synapse.settings.scheduler/v1",
+      "required": true
+    },
+    {
+      "id": "synapse.settings.desktop",
+      "api": "synapse.settings.desktop/v1",
+      "required": true
     }
   ],
-  "sections": [
+  "surfaces": [
+    "window",
+    "settings-section",
+    "shell-panel"
+  ],
+  "entryPoints": [
     {
-      "id": "audio",
-      "titleId": "settings.section.audio",
-      "entryPoint": "AudioSettings.qml",
-      "bridgeType": "AudioAdapter",
-      "backendCommand": "audio",
-      "schemas": [
-        "synapse.settings.audio/v1"
-      ]
+      "surface": "window",
+      "component": "Main"
     },
     {
-      "id": "network",
-      "titleId": "settings.section.network",
-      "entryPoint": "NetworkSettingsSection.qml",
-      "bridgeType": "SynapseNetworkAdapter",
-      "backendCommand": "network",
-      "schemas": [
-        "synapse.settings.network/v1"
-      ]
+      "surface": "settings-section",
+      "component": "AudioSettings"
     },
     {
-      "id": "session-network",
-      "titleId": "settings.section.session-network",
-      "entryPoint": "SessionNetworkSection.qml",
-      "bridgeType": "SynapseSessionNetworkAdapter",
-      "backendCommand": "network session",
-      "schemas": [
-        "synapse.settings.session-network/v1",
-        "synapse.settings.session-net-kernel/v1"
-      ]
+      "surface": "settings-section",
+      "component": "NetworkSettingsSection"
     },
     {
-      "id": "scheduler",
-      "titleId": "settings.section.scheduler",
-      "entryPoint": "SchedulerSettingsSection.qml",
-      "bridgeType": "SynapseSchedulerAdapter",
-      "backendCommand": "scheduler",
-      "schemas": [
-        "synapse.settings.scheduler/v1"
-      ]
+      "surface": "settings-section",
+      "component": "SessionNetworkSection"
     },
     {
-      "id": "desktop",
-      "titleId": "settings.section.desktop",
-      "entryPoint": "DesktopSettingsSection.qml",
-      "bridgeType": "SynapseDesktopAdapter",
-      "backendCommand": "desktop",
-      "schemas": [
-        "synapse.settings.desktop/v1"
-      ]
+      "surface": "settings-section",
+      "component": "SchedulerSettingsSection"
+    },
+    {
+      "surface": "settings-section",
+      "component": "DesktopSettingsSection"
+    },
+    {
+      "surface": "shell-panel",
+      "component": "AudioPopupHost"
     }
   ],
-  "dependencies": {
-    "backends": [
-      {
-        "name": "synapse-settings",
-        "required": true
-      },
-      {
-        "name": "synapse-audio-route-broker",
-        "required": true
-      },
-      {
-        "name": "synapse-session-net-helper",
-        "required": true
-      }
-    ]
+  "labels": {
+    "title": "settingsAppTitle",
+    "description": "settingsAppDescription"
   },
-  "localization": {
-    "policy": "synapse-pinned-64-locales",
-    "fallbackLocale": "en_US",
-    "catalogCount": 64
+  "accessibility": {
+    "keyboardNavigation": true,
+    "screenReaderNames": true,
+    "rightToLeftLayout": true,
+    "focusPolicy": "host-managed"
+  },
+  "statePolicy": {
+    "hidden": "retain",
+    "reload": "defer-while-interaction-owner",
+    "backendOwner": "synapse.settings"
   }
 }

@@ -25,23 +25,37 @@ def check_no_shell_strings(obj, path='$'):
 def main():
     manifest_path = REPO / 'gui' / 'plugin.json'
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
-    assert manifest['schema'] == 'synapse.graphics.plugin-manifest/v1'
+    assert manifest['schema'] == 'synapse.graphical-plugin-manifest/v1'
     assert manifest['id'] == 'org.synapse.settings'
-    assert manifest['license'] == 'MIT'
-    assert manifest['supportedHostApi'] == '>=0.1 <1.0'
-    assert manifest['localization']['policy'] == 'synapse-pinned-64-locales'
-    assert manifest['localization']['fallbackLocale'] == 'en_US'
-    assert manifest['localization']['catalogCount'] == 64
-    assert (REPO / 'gui' / 'qml' / manifest['entryPoint']).is_file()
+    assert manifest['hostApi'] == {
+        'id': 'synapse.shell.graphical-plugin',
+        'minimumVersion': 1,
+        'maximumVersion': 1,
+    }
+    assert set(manifest['surfaces']) == {'window', 'settings-section', 'shell-panel'}
+    assert manifest['accessibility']['keyboardNavigation'] is True
+    assert manifest['accessibility']['screenReaderNames'] is True
+    assert manifest['accessibility']['rightToLeftLayout'] is True
+    assert manifest['accessibility']['focusPolicy'] == 'host-managed'
+    assert manifest['statePolicy']['reload'] == 'defer-while-interaction-owner'
+    assert manifest['statePolicy']['backendOwner'] == 'synapse.settings'
 
-    section_ids = set()
-    for section in manifest['sections']:
-        assert section['id'] not in section_ids
-        section_ids.add(section['id'])
-        assert (REPO / 'gui' / 'qml' / section['entryPoint']).is_file(), section['entryPoint']
-        assert section['bridgeType']
-        assert section['schemas']
-    assert section_ids == {'audio', 'network', 'session-network', 'scheduler', 'desktop'}
+    expected_components = {
+        'Main',
+        'AudioSettings',
+        'NetworkSettingsSection',
+        'SessionNetworkSection',
+        'SchedulerSettingsSection',
+        'DesktopSettingsSection',
+        'AudioPopupHost',
+    }
+    seen_components = set()
+    for ep in manifest['entryPoints']:
+        comp = ep['component']
+        assert ep['surface'] in manifest['surfaces']
+        assert (REPO / 'gui' / 'qml' / f'{comp}.qml').is_file(), f'missing QML component {comp}.qml'
+        seen_components.add(comp)
+    assert seen_components == expected_components
     check_no_shell_strings(manifest)
 
     # Also verify system/manifest.json stays valid alongside the primary manifest.
@@ -50,7 +64,7 @@ def main():
     assert sys_manifest['id'] == 'settings-system-controls'
     check_no_shell_strings(sys_manifest)
 
-    print('plugin-manifest-check: PASS sections=' + str(len(section_ids)) + ' system-manifest=OK')
+    print('plugin-manifest-check: PASS entryPoints=' + str(len(seen_components)) + ' system-manifest=OK')
 
 
 if __name__ == '__main__':
