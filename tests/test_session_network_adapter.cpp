@@ -23,8 +23,20 @@ private slots:
     QVERIFY(!adapter.kernelEnforced());
     QVERIFY(adapter.vpnServices().size() >= 2);
     QVERIFY(adapter.thunderboltInterfaces().size() >= 2);
+    QVERIFY(adapter.wlanInterfaces().size() >= 2);
     QVERIFY(adapter.torEndpoints().size() >= 2);
     QVERIFY(adapter.profiles().size() >= 4);
+
+    QVERIFY(adapter.addWlanProfile(QStringLiteral("wlan-wlan1"),
+                                   QStringLiteral("WLAN wlan1"),
+                                   QStringLiteral("wlan1"),
+                                   QStringLiteral("192.168.2.1")));
+    QVERIFY(adapter.assignSession(QStringLiteral("qt-shell-wlan1"),
+                                  QStringLiteral("wlan-wlan1")));
+    const QVariantMap resWlan = adapter.resolveSession(QStringLiteral("qt-shell-wlan1"));
+    QCOMPARE(resWlan.value(QStringLiteral("admitted")).toBool(), true);
+    QCOMPARE(resWlan.value(QStringLiteral("profileKind")).toString(), QStringLiteral("wlan"));
+    QVERIFY(adapter.unassignSession(QStringLiteral("qt-shell-wlan1")));
 
     QVERIFY(adapter.assignSession(QStringLiteral("qt-shell-tor"), QStringLiteral("tor-main"),
                                   QStringLiteral("win-qt-1")));

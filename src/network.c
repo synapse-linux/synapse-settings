@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/wait.h>
 #include <systemd/sd-bus.h>
 #include <time.h>
 #include <unistd.h>
@@ -57,6 +58,13 @@ struct nm_device {
     bool has_active_conn;
     char ipv4[65];
     bool has_ipv4;
+    char phy[33];
+    bool has_phy;
+    const char *role; /* "primary" | "secondary" | NULL */
+    bool virtual_sta;
+    char active_ssid[65];
+    bool has_active_ssid;
+    int route_metric; /* 600 primary, 650 secondary, -1 non-wifi */
 };
 
 struct nm_ap {
@@ -64,6 +72,7 @@ struct nm_ap {
     char path[256];
     char dev_path[256];
     char dev_id[20];
+    char dev_iface[33];
     char ssid[65];
     uint8_t raw_ssid[32];
     size_t raw_ssid_len;
@@ -77,6 +86,7 @@ struct nm_profile {
     char path[256];
     char uuid[65];
     char name[129];
+    char wifi_ssid[65];
     const char *kind;
     char raw_type[33];
     bool active;
@@ -92,6 +102,10 @@ struct nm_snapshot {
     const char *connectivity;
     bool wireless_enabled;
     bool wireless_hw_enabled;
+    unsigned wifi_device_count;
+    unsigned connected_wifi_count;
+    bool virtual_sta_active;
+    bool dual_wlan_persisted;
 
     struct nm_device devices[MAX_NET_DEVICES];
     size_t device_count;
@@ -345,7 +359,40 @@ static bool sanitize_ssid(const uint8_t *bytes, size_t len, char out[65]) {
     return pos > 0U;
 }
 
-static void collect_wifi_aps(sd_bus *bus, struct nm_snapshot *snap, const struct nm_device *dev) {
+static bool read_wifi_phy_name(const char *iface, char out[33]) {
+    if (iface == NULL || iface[0] == '\0' || strchr(iface, '/') != NULL)
+        return false;
+    const char *sys_net = "/sys/class/net";
+#ifdef SYNAPSE_SETTINGS_TEST_HOOKS
+    const char *test_sys = getenv("SYNAPSE_SETTINGS_TEST_SYS_NET");
+    if (test_sys != NULL && test_sys[0] == '/')
+        sys_net = test_sys;
+#endif
+    char path[512];
+    int n = snprintf(path, sizeof(path), "%s/%s/phy80211/name", sys_net, iface);
+    if (n <= 0 || (size_t)n >= sizeof(path)) return false;
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0) return false;
+    ssize_t got = read(fd, out, 32U);
+    close(fd);
+    if (got <= 0) return false;
+    out[got] = '\0';
+    while (got > 0 && (out[got - 1] == '\n' || out[got - 1] == '\r' || out[got - 1] == ' '))
+        out[--got] = '\0';
+    return got > 0;
+}
+
+static bool is_dual_wlan_persisted(void) {
+    const char *state_file = "/var/lib/synapse/network/dual-wlan.enabled";
+#ifdef SYNAPSE_SETTINGS_TEST_HOOKS
+    const char *test_state = getenv("SYNAPSE_SETTINGS_TEST_DUAL_WLAN_STATE");
+    if (test_state != NULL && test_state[0] == '/')
+        state_file = test_state;
+#endif
+    return access(state_file, F_OK) == 0;
+}
+
+static void collect_wifi_aps(sd_bus *bus, struct nm_snapshot *snap, struct nm_device *dev) {
     char active_ap[256] = "";
     (void)get_prop_objpath(bus, snap->owner, dev->path, NM_WIFI_IFACE,
                            "ActiveAccessPoint", active_ap, sizeof(active_ap));
@@ -381,18 +428,34 @@ static void collect_wifi_aps(sd_bus *bus, struct nm_snapshot *snap, const struct
             (void)get_prop_u32(bus, snap->owner, ap_path, NM_AP_IFACE, "WpaFlags", &wpa);
             (void)get_prop_u32(bus, snap->owner, ap_path, NM_AP_IFACE, "RsnFlags", &rsn);
 
+            char candidate_id[20];
+            make_opaque_id("ap", ap_path, candidate_id);
+            for (size_t prev = 0U; prev < snap->ap_count; ++prev) {
+                if (strcmp(snap->aps[prev].id, candidate_id) == 0) {
+                    char scoped_path[520];
+                    snprintf(scoped_path, sizeof(scoped_path), "%s|%s", dev->path, ap_path);
+                    make_opaque_id("ap", scoped_path, candidate_id);
+                    break;
+                }
+            }
+
             struct nm_ap *ap = &snap->aps[snap->ap_count++];
             memset(ap, 0, sizeof(*ap));
-            make_opaque_id("ap", ap_path, ap->id);
+            copy_str(ap->id, sizeof(ap->id), candidate_id);
             copy_str(ap->path, sizeof(ap->path), ap_path);
             copy_str(ap->dev_path, sizeof(ap->dev_path), dev->path);
             copy_str(ap->dev_id, sizeof(ap->dev_id), dev->id);
+            copy_str(ap->dev_iface, sizeof(ap->dev_iface), dev->iface);
             copy_str(ap->ssid, sizeof(ap->ssid), clean_ssid);
             memcpy(ap->raw_ssid, raw, raw_len);
             ap->raw_ssid_len = raw_len;
             ap->strength = strength > 100U ? 100U : (unsigned)strength;
             ap->secured = (flags != 0U || wpa != 0U || rsn != 0U);
             ap->active = (active_ap[0] != '\0' && strcmp(active_ap, ap_path) == 0);
+            if (ap->active) {
+                copy_str(dev->active_ssid, sizeof(dev->active_ssid), clean_ssid);
+                dev->has_active_ssid = true;
+            }
             sd_bus_message_unref(ssid_reply);
         }
         sd_bus_message_exit_container(reply);
@@ -447,6 +510,7 @@ static void collect_profiles(sd_bus *bus, struct nm_snapshot *snap) {
             char uuid[65] = "";
             char name[129] = "";
             char ctype[33] = "";
+            char wifi_ssid[65] = "";
             bool autoconnect = true;
 
             if (sd_bus_message_enter_container(sreply, 'a', "{sa{sv}}") > 0) {
@@ -490,6 +554,25 @@ static void collect_profiles(sd_bus *bus, struct nm_snapshot *snap) {
                             }
                             sd_bus_message_exit_container(sreply);
                         }
+                    } else if (section != NULL && strcmp(section, "802-11-wireless") == 0) {
+                        if (sd_bus_message_enter_container(sreply, 'a', "{sv}") > 0) {
+                            while (sd_bus_message_enter_container(sreply, 'e', "sv") > 0) {
+                                const char *key = NULL;
+                                if (sd_bus_message_read_basic(sreply, 's', &key) > 0 &&
+                                    strcmp(key, "ssid") == 0 &&
+                                    sd_bus_message_enter_container(sreply, 'v', "ay") > 0) {
+                                    const void *raw = NULL;
+                                    size_t raw_len = 0U;
+                                    if (sd_bus_message_read_array(sreply, 'y', &raw, &raw_len) >= 0)
+                                        (void)sanitize_ssid((const uint8_t *)raw, raw_len, wifi_ssid);
+                                    sd_bus_message_exit_container(sreply);
+                                } else {
+                                    (void)sd_bus_message_skip(sreply, "v");
+                                }
+                                sd_bus_message_exit_container(sreply);
+                            }
+                            sd_bus_message_exit_container(sreply);
+                        }
                     } else {
                         (void)sd_bus_message_skip(sreply, "a{sv}");
                     }
@@ -506,6 +589,8 @@ static void collect_profiles(sd_bus *bus, struct nm_snapshot *snap) {
                 copy_str(p->path, sizeof(p->path), cpath);
                 copy_str(p->uuid, sizeof(p->uuid), uuid);
                 copy_str(p->name, sizeof(p->name), name);
+                if (wifi_ssid[0] != '\0')
+                    copy_str(p->wifi_ssid, sizeof(p->wifi_ssid), wifi_ssid);
                 copy_str(p->raw_type, sizeof(p->raw_type), ctype);
                 p->kind = nm_profile_kind(ctype);
                 p->active = is_conn_active(snap, cpath);
@@ -521,6 +606,7 @@ static bool collect_snapshot(sd_bus *bus, struct nm_snapshot *snap) {
     memset(snap, 0, sizeof(*snap));
     snap->state = "unknown";
     snap->connectivity = "unknown";
+    snap->dual_wlan_persisted = is_dual_wlan_persisted();
 
     sd_bus_message *own = NULL;
     if (call_no_autostart(bus, DBUS_SERVICE, DBUS_PATH, DBUS_SERVICE,
@@ -571,6 +657,7 @@ static bool collect_snapshot(sd_bus *bus, struct nm_snapshot *snap) {
                 copy_str(dev->iface, sizeof(dev->iface), iface);
                 dev->kind = nm_dev_kind(dtype);
                 dev->state = nm_dev_state(dstate);
+                dev->route_metric = -1;
 
                 char ac_path[256] = "";
                 if (get_prop_objpath(bus, snap->owner, dpath, NM_DEV_IFACE,
@@ -593,8 +680,31 @@ static bool collect_snapshot(sd_bus *bus, struct nm_snapshot *snap) {
                                                     dev->ipv4, sizeof(dev->ipv4));
                 }
 
-                if (strcmp(dev->kind, "wifi") == 0)
+                if (strcmp(dev->kind, "wifi") == 0) {
+                    bool is_primary = (snap->wifi_device_count == 0U);
+                    dev->role = is_primary ? "primary" : "secondary";
+                    dev->route_metric = is_primary ? 600 : 650;
+                    dev->has_phy = read_wifi_phy_name(dev->iface, dev->phy);
+                    if (dev->has_phy) {
+                        for (size_t prev = 0U; prev + 1U < snap->device_count; ++prev) {
+                            const struct nm_device *pd = &snap->devices[prev];
+                            if (strcmp(pd->kind, "wifi") == 0 && pd->has_phy &&
+                                strcmp(pd->phy, dev->phy) == 0) {
+                                dev->virtual_sta = true;
+                                snap->virtual_sta_active = true;
+                                break;
+                            }
+                        }
+                    } else if (!is_primary && snap->dual_wlan_persisted &&
+                               strcmp(dev->iface, "wlan1") == 0) {
+                        dev->virtual_sta = true;
+                        snap->virtual_sta_active = true;
+                    }
+                    snap->wifi_device_count++;
+                    if (strcmp(dev->state, "activated") == 0)
+                        snap->connected_wifi_count++;
                     collect_wifi_aps(bus, snap, dev);
+                }
             }
             sd_bus_message_exit_container(devs);
         }
@@ -627,18 +737,43 @@ static const struct nm_profile *find_profile(const struct nm_snapshot *snap, con
     return NULL;
 }
 
+static const struct nm_profile *find_saved_wifi_profile_for_ssid(const struct nm_snapshot *snap,
+                                                                 const char *ssid) {
+    if (snap == NULL || ssid == NULL || ssid[0] == '\0') return NULL;
+    for (size_t i = 0; i < snap->profile_count; ++i) {
+        const struct nm_profile *p = &snap->profiles[i];
+        if (strcmp(p->kind, "wifi") != 0) continue;
+        if (p->wifi_ssid[0] != '\0' && strcmp(p->wifi_ssid, ssid) == 0) return p;
+        if (p->wifi_ssid[0] == '\0' && strcmp(p->name, ssid) == 0) return p;
+    }
+    return NULL;
+}
+
 static bool compute_network_plan_sha(const struct nm_snapshot *snap,
                                      const char *action, const char *target_id,
+                                     const char *device_id,
                                      bool has_bool, bool val_bool,
                                      const char *target_state, char out[65]) {
     char canonical[1024];
-    int n = snprintf(canonical, sizeof(canonical),
+    int n = 0;
+    if (device_id != NULL && device_id[0] != '\0') {
+        n = snprintf(canonical, sizeof(canonical),
+                     "%s|%s|%s|%d|%s|%s|%s|%s|dev=%s",
+                     NET_SCHEMA, snap->owner, snap->state,
+                     snap->wireless_enabled ? 1 : 0,
+                     action, target_id,
+                     has_bool ? (val_bool ? "true" : "false") : "null",
+                     target_state != NULL ? target_state : "",
+                     device_id);
+    } else {
+        n = snprintf(canonical, sizeof(canonical),
                      "%s|%s|%s|%d|%s|%s|%s|%s",
                      NET_SCHEMA, snap->owner, snap->state,
                      snap->wireless_enabled ? 1 : 0,
                      action, target_id,
                      has_bool ? (val_bool ? "true" : "false") : "null",
                      target_state != NULL ? target_state : "");
+    }
     if (n <= 0 || (size_t)n >= sizeof(canonical)) return false;
     return sha256_hex_buf(canonical, (size_t)n, out);
 }
@@ -677,6 +812,7 @@ static bool read_secret_from_fd(int fd, char out[MAX_SECRET_BYTES + 1U], size_t 
 
 static void emit_network(const char *op, const char *status, const struct nm_snapshot *snap,
                          const char *plan_action, const char *plan_target,
+                         const char *plan_device,
                          bool has_bool, bool val_bool, bool requires_secret,
                          bool dry_run, const char *plan_sha,
                          const char *diagnostic, bool json_fmt) {
@@ -685,6 +821,10 @@ static void emit_network(const char *op, const char *status, const struct nm_sna
         printf("  manager: available=%s state=%s connectivity=%s wifi=%s\n",
                snap->available ? "true" : "false", snap->state, snap->connectivity,
                snap->wireless_enabled ? "enabled" : "disabled");
+        printf("  dual_wlan: wifi_devices=%u connected=%u virtual_sta=%s persisted=%s\n",
+               snap->wifi_device_count, snap->connected_wifi_count,
+               snap->virtual_sta_active ? "true" : "false",
+               snap->dual_wlan_persisted ? "true" : "false");
         printf("  devices: %zu  wifi_networks: %zu  profiles: %zu\n",
                snap->device_count, snap->ap_count, snap->profile_count);
         if (plan_action != NULL && plan_sha != NULL) {
@@ -699,6 +839,13 @@ static void emit_network(const char *op, const char *status, const struct nm_sna
     json_object_object_add(root, "schema", json_object_new_string(NET_SCHEMA));
     json_object_object_add(root, "operation", json_object_new_string(op));
     json_object_object_add(root, "status", json_object_new_string(status));
+
+    json_object *dw = json_object_new_object();
+    json_object_object_add(dw, "wifiDeviceCount", json_object_new_int((int)snap->wifi_device_count));
+    json_object_object_add(dw, "connectedWifiCount", json_object_new_int((int)snap->connected_wifi_count));
+    json_object_object_add(dw, "virtualStaActive", json_object_new_boolean(snap->virtual_sta_active));
+    json_object_object_add(dw, "persisted", json_object_new_boolean(snap->dual_wlan_persisted));
+    json_object_object_add(root, "dualWlan", dw);
 
     json_object *mgr = json_object_new_object();
     json_object_object_add(mgr, "available", json_object_new_boolean(snap->available));
@@ -722,6 +869,13 @@ static void emit_network(const char *op, const char *status, const struct nm_sna
         json_object_object_add(o, "activeConnectionId",
                                d->has_active_conn ? json_object_new_string(d->active_conn_id) : NULL);
         json_object_object_add(o, "ipv4", d->has_ipv4 ? json_object_new_string(d->ipv4) : NULL);
+        json_object_object_add(o, "phy", d->has_phy ? json_object_new_string(d->phy) : NULL);
+        json_object_object_add(o, "role", d->role != NULL ? json_object_new_string(d->role) : NULL);
+        json_object_object_add(o, "virtualSta", json_object_new_boolean(d->virtual_sta));
+        json_object_object_add(o, "activeSsid",
+                               d->has_active_ssid ? json_object_new_string(d->active_ssid) : NULL);
+        json_object_object_add(o, "routeMetric",
+                               d->route_metric >= 0 ? json_object_new_int(d->route_metric) : NULL);
         json_object_array_add(devs, o);
     }
     json_object_object_add(root, "devices", devs);
@@ -736,6 +890,8 @@ static void emit_network(const char *op, const char *status, const struct nm_sna
         json_object_object_add(o, "secured", json_object_new_boolean(a->secured));
         json_object_object_add(o, "active", json_object_new_boolean(a->active));
         json_object_object_add(o, "deviceId", json_object_new_string(a->dev_id));
+        if (a->dev_iface[0] != '\0')
+            json_object_object_add(o, "interface", json_object_new_string(a->dev_iface));
         json_object_array_add(aps, o);
     }
     json_object_object_add(root, "wifiNetworks", aps);
@@ -759,6 +915,8 @@ static void emit_network(const char *op, const char *status, const struct nm_sna
         json_object_object_add(po, "dryRun", json_object_new_boolean(dry_run));
         json_object_object_add(po, "action", json_object_new_string(plan_action));
         json_object_object_add(po, "targetId", json_object_new_string(plan_target));
+        if (plan_device != NULL && plan_device[0] != '\0')
+            json_object_object_add(po, "deviceId", json_object_new_string(plan_device));
         json_object_object_add(po, "valueBool", has_bool ? json_object_new_boolean(val_bool) : NULL);
         json_object_object_add(po, "requiresSecret", json_object_new_boolean(requires_secret));
         json_object_object_add(po, "planSha256", json_object_new_string(plan_sha));
@@ -871,12 +1029,58 @@ static bool apply_set_autoconnect(sd_bus *bus, const struct nm_snapshot *snap,
     return r >= 0;
 }
 
+static bool apply_dual_wlan_toggle(bool enable) {
+    const char *helper = "/usr/bin/synapse-dual-wlan";
+    bool direct_exec = (geteuid() == 0);
+#ifdef SYNAPSE_SETTINGS_TEST_HOOKS
+    const char *test_bin = getenv("SYNAPSE_SETTINGS_TEST_DUAL_WLAN_BIN");
+    if (test_bin != NULL && test_bin[0] == '/' && access(test_bin, X_OK) == 0) {
+        helper = test_bin;
+        direct_exec = true;
+    }
+#endif
+    const char *subcmd = enable ? "enable" : "disable";
+    pid_t pid = fork();
+    if (pid < 0) return false;
+    if (pid == 0) {
+        int dn_in = open("/dev/null", O_RDONLY);
+        if (dn_in >= 0) {
+            (void)dup2(dn_in, STDIN_FILENO);
+            if (dn_in > 2) close(dn_in);
+        }
+        int dn_out = open("/dev/null", O_WRONLY);
+        if (dn_out >= 0) {
+            (void)dup2(dn_out, STDOUT_FILENO);
+            (void)dup2(dn_out, STDERR_FILENO);
+            if (dn_out > 2) close(dn_out);
+        }
+        if (direct_exec) {
+            char *const argv_direct[] = {
+                (char *)helper, (char *)subcmd, (char *)"--format", (char *)"json", NULL
+            };
+            execv(helper, argv_direct);
+        } else {
+            char *const argv_pkexec[] = {
+                (char *)"/usr/bin/pkexec", (char *)helper,
+                (char *)subcmd, (char *)"--format", (char *)"json", NULL
+            };
+            execv("/usr/bin/pkexec", argv_pkexec);
+        }
+        _exit(127);
+    }
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) return false;
+    }
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
 static void network_usage(FILE *out) {
     fputs("Usage:\n"
           "  synapse-settings network status [--format text|json]\n"
           "  synapse-settings network scan --device DEV_ID [--format text|json]\n"
-          "  synapse-settings network plan --action ACTION --target ID [--value true|false] [--format text|json]\n"
-          "  synapse-settings network apply --action ACTION --target ID [--value true|false] [--secret-stdin] --confirm SHA256 --ack synapse-settings/network/v1 [--format text|json]\n"
+          "  synapse-settings network plan --action ACTION --target ID [--device DEV_ID] [--value true|false] [--format text|json]\n"
+          "  synapse-settings network apply --action ACTION --target ID [--device DEV_ID] [--value true|false] [--secret-stdin] --confirm SHA256 --ack synapse-settings/network/v1 [--format text|json]\n"
           "  synapse-settings network session <discover|status|profile-add|profile-remove|assign|unassign|resolve|check-dest|exec> ...\n",
           out);
 }
@@ -942,7 +1146,7 @@ int settings_network_command(int argc, char **argv) {
 
     sd_bus *bus = NULL;
     if (bus_open(&bus) < 0 || !collect_snapshot(bus, snap)) {
-        emit_network(sub, "unavailable", snap, NULL, NULL, false, false, false, true, NULL,
+        emit_network(sub, "unavailable", snap, NULL, NULL, NULL, false, false, false, true, NULL,
                      "NetworkManager is unavailable on D-Bus (auto-start disabled).", json_fmt);
         if (bus != NULL) sd_bus_unref(bus);
         free(snap);
@@ -951,14 +1155,14 @@ int settings_network_command(int argc, char **argv) {
 
     int rc = 0;
     if (strcmp(sub, "status") == 0) {
-        emit_network("status", "ok", snap, NULL, NULL, false, false, false, true, NULL, NULL, json_fmt);
+        emit_network("status", "ok", snap, NULL, NULL, NULL, false, false, false, true, NULL, NULL, json_fmt);
         goto cleanup;
     }
 
     if (strcmp(sub, "scan") == 0) {
         const struct nm_device *dev = find_device(snap, device_id);
         if (dev == NULL || strcmp(dev->kind, "wifi") != 0) {
-            emit_network("scan", "rejected", snap, NULL, NULL, false, false, false, true, NULL,
+            emit_network("scan", "rejected", snap, NULL, NULL, NULL, false, false, false, true, NULL,
                          "Unknown or non-Wi-Fi device identifier.", json_fmt);
             rc = 2;
             goto cleanup;
@@ -977,19 +1181,19 @@ int settings_network_command(int argc, char **argv) {
         if (m != NULL) sd_bus_message_unref(m);
         if (reply != NULL) sd_bus_message_unref(reply);
         if (r < 0) {
-            emit_network("scan", "rejected", snap, NULL, NULL, false, false, false, true, NULL,
+            emit_network("scan", "rejected", snap, NULL, NULL, NULL, false, false, false, true, NULL,
                          "NetworkManager rejected RequestScan.", json_fmt);
             rc = 1;
             goto cleanup;
         }
         (void)collect_snapshot(bus, snap);
-        emit_network("scan", "ok", snap, NULL, NULL, false, false, false, true, NULL, NULL, json_fmt);
+        emit_network("scan", "ok", snap, NULL, NULL, NULL, false, false, false, true, NULL, NULL, json_fmt);
         goto cleanup;
     }
 
     /* Validate plan / apply target & state */
     if (action == NULL || target == NULL) {
-        emit_network(sub, "rejected", snap, NULL, NULL, false, false, false, true, NULL,
+        emit_network(sub, "rejected", snap, NULL, NULL, NULL, false, false, false, true, NULL,
                      "Missing required --action or --target.", json_fmt);
         rc = 2;
         goto cleanup;
@@ -1000,42 +1204,69 @@ int settings_network_command(int argc, char **argv) {
     const struct nm_device *target_dev = NULL;
     const struct nm_ap *target_ap = NULL;
     const struct nm_profile *target_prof = NULL;
+    const struct nm_profile *saved_wifi_prof = NULL;
+    const char *bound_device_id = NULL;
 
     if (strcmp(action, "wifi-toggle") == 0) {
         if (strcmp(target, "wireless") != 0 || !has_bool) {
-            emit_network(sub, "rejected", snap, NULL, NULL, false, false, false, true, NULL,
+            emit_network(sub, "rejected", snap, NULL, NULL, NULL, false, false, false, true, NULL,
                          "wifi-toggle requires --target wireless --value true|false.", json_fmt);
             rc = 2;
             goto cleanup;
         }
         if (val_bool && !snap->wireless_hw_enabled) {
-            emit_network(sub, "rejected", snap, NULL, NULL, false, false, false, true, NULL,
+            emit_network(sub, "rejected", snap, NULL, NULL, NULL, false, false, false, true, NULL,
                          "Wireless radio is hardware-blocked.", json_fmt);
             rc = 2;
             goto cleanup;
         }
         target_state = snap->wireless_enabled ? "enabled" : "disabled";
+    } else if (strcmp(action, "dual-wlan-toggle") == 0) {
+        if (strcmp(target, "dual-wlan") != 0 || !has_bool) {
+            emit_network(sub, "rejected", snap, NULL, NULL, NULL, false, false, false, true, NULL,
+                         "dual-wlan-toggle requires --target dual-wlan --value true|false.", json_fmt);
+            rc = 2;
+            goto cleanup;
+        }
+        if (val_bool && (!snap->wireless_enabled || !snap->wireless_hw_enabled)) {
+            emit_network(sub, "rejected", snap, NULL, NULL, NULL, false, false, false, true, NULL,
+                         "Wireless radio must be enabled before provisioning secondary WLAN.", json_fmt);
+            rc = 2;
+            goto cleanup;
+        }
+        target_state = (snap->virtual_sta_active || snap->dual_wlan_persisted) ? "enabled" : "disabled";
     } else if (strcmp(action, "connect-profile") == 0 ||
                strcmp(action, "forget-profile") == 0 ||
                strcmp(action, "set-autoconnect") == 0) {
         target_prof = find_profile(snap, target);
         if (target_prof == NULL) {
-            emit_network(sub, "rejected", snap, NULL, NULL, false, false, false, true, NULL,
+            emit_network(sub, "rejected", snap, NULL, NULL, NULL, false, false, false, true, NULL,
                          "Unknown network profile identifier.", json_fmt);
             rc = 2;
             goto cleanup;
         }
         if (strcmp(action, "set-autoconnect") == 0 && !has_bool) {
-            emit_network(sub, "rejected", snap, NULL, NULL, false, false, false, true, NULL,
+            emit_network(sub, "rejected", snap, NULL, NULL, NULL, false, false, false, true, NULL,
                          "set-autoconnect requires --value true|false.", json_fmt);
             rc = 2;
             goto cleanup;
+        }
+        if (strcmp(action, "connect-profile") == 0 && device_id != NULL) {
+            target_dev = find_device(snap, device_id);
+            if (target_dev == NULL ||
+                (strcmp(target_prof->kind, "wifi") == 0 && strcmp(target_dev->kind, "wifi") != 0)) {
+                emit_network(sub, "rejected", snap, NULL, NULL, NULL, false, false, false, true, NULL,
+                             "Invalid or incompatible --device for connect-profile.", json_fmt);
+                rc = 2;
+                goto cleanup;
+            }
+            bound_device_id = target_dev->id;
         }
         target_state = target_prof->active ? "active" : "inactive";
     } else if (strcmp(action, "disconnect-device") == 0) {
         target_dev = find_device(snap, target);
         if (target_dev == NULL) {
-            emit_network(sub, "rejected", snap, NULL, NULL, false, false, false, true, NULL,
+            emit_network(sub, "rejected", snap, NULL, NULL, NULL, false, false, false, true, NULL,
                          "Unknown network device identifier.", json_fmt);
             rc = 2;
             goto cleanup;
@@ -1044,44 +1275,46 @@ int settings_network_command(int argc, char **argv) {
     } else if (strcmp(action, "connect-wifi") == 0) {
         target_ap = find_ap(snap, target);
         if (target_ap == NULL) {
-            emit_network(sub, "rejected", snap, NULL, NULL, false, false, false, true, NULL,
+            emit_network(sub, "rejected", snap, NULL, NULL, NULL, false, false, false, true, NULL,
                          "Unknown Wi-Fi access point identifier.", json_fmt);
             rc = 2;
             goto cleanup;
         }
-        requires_secret = target_ap->secured;
+        saved_wifi_prof = find_saved_wifi_profile_for_ssid(snap, target_ap->ssid);
+        requires_secret = target_ap->secured && (saved_wifi_prof == NULL);
         target_state = target_ap->active ? "active" : "inactive";
     } else {
-        emit_network(sub, "rejected", snap, NULL, NULL, false, false, false, true, NULL,
+        emit_network(sub, "rejected", snap, NULL, NULL, NULL, false, false, false, true, NULL,
                      "Unsupported network action.", json_fmt);
         rc = 2;
         goto cleanup;
     }
 
     char plan_sha[65];
-    if (!compute_network_plan_sha(snap, action, target, has_bool, val_bool, target_state, plan_sha)) {
-        emit_network(sub, "rejected", snap, NULL, NULL, false, false, false, true, NULL,
+    if (!compute_network_plan_sha(snap, action, target, bound_device_id,
+                                  has_bool, val_bool, target_state, plan_sha)) {
+        emit_network(sub, "rejected", snap, NULL, NULL, NULL, false, false, false, true, NULL,
                      "Failed to compute network planSha256.", json_fmt);
         rc = 1;
         goto cleanup;
     }
 
     if (strcmp(sub, "plan") == 0) {
-        emit_network("plan", "planned", snap, action, target, has_bool, val_bool,
+        emit_network("plan", "planned", snap, action, target, bound_device_id, has_bool, val_bool,
                      requires_secret, true, plan_sha, NULL, json_fmt);
         goto cleanup;
     }
 
     /* sub == "apply" */
     if (ack == NULL || strcmp(ack, NET_ACK) != 0) {
-        emit_network("apply", "rejected", snap, action, target, has_bool, val_bool,
+        emit_network("apply", "rejected", snap, action, target, bound_device_id, has_bool, val_bool,
                      requires_secret, true, plan_sha,
                      "Missing required --ack synapse-settings/network/v1.", json_fmt);
         rc = 2;
         goto cleanup;
     }
     if (!valid_hex64(confirm) || strcmp(confirm, plan_sha) != 0) {
-        emit_network("apply", "rejected", snap, action, target, has_bool, val_bool,
+        emit_network("apply", "rejected", snap, action, target, bound_device_id, has_bool, val_bool,
                      requires_secret, true, plan_sha,
                      "Confirmation token does not match current network planSha256.", json_fmt);
         rc = 2;
@@ -1091,10 +1324,10 @@ int settings_network_command(int argc, char **argv) {
     char secret_buf[MAX_SECRET_BYTES + 1U];
     memset(secret_buf, 0, sizeof(secret_buf));
     size_t secret_len = 0U;
-    if (requires_secret) {
+    if (requires_secret || secret_stdin) {
         if (!secret_stdin || !read_secret_from_fd(STDIN_FILENO, secret_buf, &secret_len)) {
             explicit_bzero(secret_buf, sizeof(secret_buf));
-            emit_network("apply", "rejected", snap, action, target, has_bool, val_bool,
+            emit_network("apply", "rejected", snap, action, target, bound_device_id, has_bool, val_bool,
                          requires_secret, true, plan_sha,
                          "Secured Wi-Fi connection requires a valid passphrase on non-TTY --secret-stdin.",
                          json_fmt);
@@ -1106,11 +1339,14 @@ int settings_network_command(int argc, char **argv) {
     bool applied = false;
     if (strcmp(action, "wifi-toggle") == 0) {
         applied = apply_wifi_toggle(bus, snap, val_bool);
+    } else if (strcmp(action, "dual-wlan-toggle") == 0) {
+        applied = apply_dual_wlan_toggle(val_bool);
     } else if (strcmp(action, "connect-profile") == 0) {
         sd_bus_message *reply = NULL;
+        const char *dev_path = (target_dev != NULL) ? target_dev->path : "/";
         applied = call_no_autostart(bus, snap->owner, NM_PATH, NM_IFACE,
                                     "ActivateConnection", &reply, "ooo",
-                                    target_prof->path, "/", "/") >= 0;
+                                    target_prof->path, dev_path, "/") >= 0;
         if (reply != NULL) sd_bus_message_unref(reply);
     } else if (strcmp(action, "disconnect-device") == 0) {
         sd_bus_message *reply = NULL;
@@ -1118,7 +1354,17 @@ int settings_network_command(int argc, char **argv) {
                                     "Disconnect", &reply, "") >= 0;
         if (reply != NULL) sd_bus_message_unref(reply);
     } else if (strcmp(action, "connect-wifi") == 0) {
-        applied = apply_wifi_connect(bus, snap, target_ap, requires_secret ? secret_buf : NULL);
+        if (!secret_stdin && target_ap->secured && saved_wifi_prof != NULL) {
+            sd_bus_message *reply = NULL;
+            applied = call_no_autostart(bus, snap->owner, NM_PATH, NM_IFACE,
+                                        "ActivateConnection", &reply, "ooo",
+                                        saved_wifi_prof->path, target_ap->dev_path,
+                                        target_ap->path) >= 0;
+            if (reply != NULL) sd_bus_message_unref(reply);
+        } else {
+            applied = apply_wifi_connect(bus, snap, target_ap,
+                                         (requires_secret || secret_stdin) ? secret_buf : NULL);
+        }
     } else if (strcmp(action, "forget-profile") == 0) {
         sd_bus_message *reply = NULL;
         applied = call_no_autostart(bus, snap->owner, target_prof->path, NM_CONN_IFACE,
@@ -1130,7 +1376,7 @@ int settings_network_command(int argc, char **argv) {
     explicit_bzero(secret_buf, sizeof(secret_buf));
 
     if (!applied) {
-        emit_network("apply", "rejected", snap, action, target, has_bool, val_bool,
+        emit_network("apply", "rejected", snap, action, target, bound_device_id, has_bool, val_bool,
                      requires_secret, false, plan_sha,
                      "NetworkManager rejected the requested operation.", json_fmt);
         rc = 1;
@@ -1138,7 +1384,7 @@ int settings_network_command(int argc, char **argv) {
     }
 
     (void)collect_snapshot(bus, snap);
-    emit_network("apply", "applied", snap, action, target, has_bool, val_bool,
+    emit_network("apply", "applied", snap, action, target, bound_device_id, has_bool, val_bool,
                  requires_secret, false, plan_sha, NULL, json_fmt);
 
 cleanup:

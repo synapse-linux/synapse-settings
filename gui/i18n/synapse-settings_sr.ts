@@ -874,6 +874,18 @@
         <source>Forget</source>
         <translation type="unfinished">Forget</translation>
     </message>
+    <message>
+        <source>Dual WLAN: ON</source>
+        <translation type="unfinished">Dual WLAN: ON</translation>
+    </message>
+    <message>
+        <source>Dual WLAN: OFF</source>
+        <translation type="unfinished">Dual WLAN: OFF</translation>
+    </message>
+    <message>
+        <source>Connect (%1)</source>
+        <translation type="unfinished">Connect (%1)</translation>
+    </message>
 </context>
 <context>
     <name>SchedulerSettingsSection</name>
@@ -1039,6 +1051,18 @@
     <message>
         <source>BLOCKED</source>
         <translation type="unfinished">BLOCKED</translation>
+    </message>
+    <message>
+        <source>Wireless Interfaces for Session Binding (%1)</source>
+        <translation type="unfinished">Wireless Interfaces for Session Binding (%1)</translation>
+    </message>
+    <message>
+        <source>Operstate: %1 | Availability: %2</source>
+        <translation type="unfinished">Operstate: %1 | Availability: %2</translation>
+    </message>
+    <message>
+        <source>Bind Profile</source>
+        <translation type="unfinished">Bind Profile</translation>
     </message>
 </context>
 </TS>

@@ -225,7 +225,10 @@ class SessionNetworkIsolationTests(unittest.TestCase):
                 "tun0": ("down", 1500, "0x1090"),          # OpenVPN DOWN
                 "thunderbolt0": ("up", 65520, "0x1103"),   # Thunderbolt UP
                 "tb1": ("down", 1500, "0x1002"),           # Thunderbolt DOWN
-                "eth0": ("up", 1500, "0x1103"),            # Regular NIC (ignored for VPN/TB)
+                "wlan0": ("up", 1500, "0x1003"),           # Primary WLAN UP
+                "wlan1": ("up", 1500, "0x1003"),           # Secondary Dual-WLAN UP
+                "wlan2": ("down", 1500, "0x1002"),         # Secondary WLAN DOWN
+                "eth0": ("up", 1500, "0x1103"),            # Regular NIC (ignored for VPN/TB/WLAN)
             },
         )
 
@@ -278,6 +281,16 @@ class SessionNetworkIsolationTests(unittest.TestCase):
             "profile-add", "--id", "tor-down", "--kind", "tor", "--label", "Tor Broken",
             "--socks-host", "127.0.0.1", "--socks-port", str(self.tor_bad.port), "--format", "json",
         ).returncode, 0)
+        # 7. Secondary Dual-WLAN profile (wlan1 connected)
+        self.assertEqual(self.run_cli(
+            "profile-add", "--id", "wlan-sec", "--kind", "wlan", "--label", "Secondary WLAN",
+            "--interface", "wlan1", "--gateway", "192.168.2.1", "--format", "json",
+        ).returncode, 0)
+        # 8. Disconnected Secondary WLAN profile (wlan2 down)
+        self.assertEqual(self.run_cli(
+            "profile-add", "--id", "wlan-down", "--kind", "wlan", "--label", "Offline WLAN",
+            "--interface", "wlan2", "--format", "json",
+        ).returncode, 0)
 
     def test_discovery_reports_vpn_thunderbolt_and_tor(self) -> None:
         self.setup_standard_profiles()
@@ -300,6 +313,14 @@ class SessionNetworkIsolationTests(unittest.TestCase):
         self.assertEqual(tbs["tb1"]["availability"], "disconnected")
         self.assertNotIn("eth0", tbs)
 
+        wlans = {w["interface"]: w for w in doc["wlanInterfaces"]}
+        self.assertEqual(wlans["wlan0"]["availability"], "connected")
+        self.assertEqual(wlans["wlan0"]["role"], "primary")
+        self.assertEqual(wlans["wlan1"]["availability"], "connected")
+        self.assertEqual(wlans["wlan1"]["role"], "secondary")
+        self.assertEqual(wlans["wlan2"]["availability"], "disconnected")
+        self.assertNotIn("eth0", wlans)
+
         tors = {t["port"]: t for t in doc["torEndpoints"]}
         self.assertEqual(tors[self.tor_ok.port]["availability"], "connected")
         self.assertTrue(tors[self.tor_ok.port]["rfc1929Supported"])
@@ -315,12 +336,14 @@ class SessionNetworkIsolationTests(unittest.TestCase):
         self.assertEqual(self.run_cli("assign", "--session", "shell-tor-2", "--profile", "tor-main", "--window", "win-3").returncode, 0)
         self.assertEqual(self.run_cli("assign", "--session", "shell-direct", "--profile", "direct", "--window", "win-4").returncode, 0)
         self.assertEqual(self.run_cli("assign", "--session", "shell-tb", "--profile", "tb-desk", "--window", "win-5").returncode, 0)
+        self.assertEqual(self.run_cli("assign", "--session", "shell-wlan2", "--profile", "wlan-sec", "--window", "win-6").returncode, 0)
 
         r_work = json.loads(self.run_cli("resolve", "--session", "shell-work", "--format", "json").stdout)
         r_tor1 = json.loads(self.run_cli("resolve", "--session", "shell-tor-1", "--format", "json").stdout)
         r_tor2 = json.loads(self.run_cli("resolve", "--session", "shell-tor-2", "--format", "json").stdout)
         r_dir = json.loads(self.run_cli("resolve", "--session", "shell-direct", "--format", "json").stdout)
         r_tb = json.loads(self.run_cli("resolve", "--session", "shell-tb", "--format", "json").stdout)
+        r_wl2 = json.loads(self.run_cli("resolve", "--session", "shell-wlan2", "--format", "json").stdout)
 
         self.assertTrue(r_work["admitted"])
         self.assertEqual(r_work["availability"], "connected")
@@ -332,6 +355,9 @@ class SessionNetworkIsolationTests(unittest.TestCase):
         self.assertTrue(r_dir["admitted"])
         self.assertTrue(r_tb["admitted"])
         self.assertFalse(r_tb["physicalProximityAuthenticates"])
+        self.assertTrue(r_wl2["admitted"])
+        self.assertEqual(r_wl2["profileKind"], "wlan")
+        self.assertEqual(r_wl2["isolationMechanism"], "interface-bind-guard")
 
         # Real exec wrapper verifies per-process env isolation without touching host routing
         env_bin = "/usr/bin/env"
@@ -339,10 +365,12 @@ class SessionNetworkIsolationTests(unittest.TestCase):
         e_tor2 = self.run_cli("exec", "--session", "shell-tor-2", "--", env_bin)
         e_work = self.run_cli("exec", "--session", "shell-work", "--", env_bin)
         e_dir = self.run_cli("exec", "--session", "shell-direct", "--", env_bin)
+        e_wl2 = self.run_cli("exec", "--session", "shell-wlan2", "--", env_bin)
         self.assertEqual(e_tor1.returncode, 0, e_tor1.stderr)
         self.assertEqual(e_tor2.returncode, 0, e_tor2.stderr)
         self.assertEqual(e_work.returncode, 0, e_work.stderr)
         self.assertEqual(e_dir.returncode, 0, e_dir.stderr)
+        self.assertEqual(e_wl2.returncode, 0, e_wl2.stderr)
 
         def parse_env(text: str) -> dict[str, str]:
             out = {}
@@ -354,13 +382,18 @@ class SessionNetworkIsolationTests(unittest.TestCase):
 
         m_tor1, m_tor2 = parse_env(e_tor1.stdout), parse_env(e_tor2.stdout)
         m_work, m_dir = parse_env(e_work.stdout), parse_env(e_dir.stdout)
+        m_wl2 = parse_env(e_wl2.stdout)
         self.assertTrue(m_tor1["ALL_PROXY"].startswith("socks5h://syn-"))
         self.assertTrue(m_tor2["ALL_PROXY"].startswith("socks5h://syn-"))
         self.assertNotEqual(m_tor1["ALL_PROXY"], m_tor2["ALL_PROXY"])
         self.assertEqual(m_tor1["NO_PROXY"], "")
         self.assertEqual(m_work["SYNAPSE_NET_INTERFACE"], "wg0")
+        self.assertEqual(m_wl2["SYNAPSE_NET_INTERFACE"], "wlan1")
+        self.assertEqual(m_wl2["SYNAPSE_NET_GATEWAY"], "192.168.2.1")
+        self.assertEqual(m_wl2["SYNAPSE_NET_PROFILE_KIND"], "wlan")
         self.assertNotIn("ALL_PROXY", m_work)
         self.assertNotIn("ALL_PROXY", m_dir)
+        self.assertNotIn("ALL_PROXY", m_wl2)
 
     def test_fail_closed_blocks_disconnected_vpn_thunderbolt_and_tor(self) -> None:
         self.setup_standard_profiles()
@@ -368,6 +401,7 @@ class SessionNetworkIsolationTests(unittest.TestCase):
             ("s-vpn-down", "vpn-down", "disconnected"),
             ("s-tb-down", "tb-down", "disconnected"),
             ("s-tor-down", "tor-down", "unavailable"),
+            ("s-wlan-down", "wlan-down", "disconnected"),
         ]:
             with self.subTest(profile=pid):
                 self.assertEqual(self.run_cli("assign", "--session", sid, "--profile", pid).returncode, 0)
@@ -442,6 +476,12 @@ class SessionNetworkIsolationTests(unittest.TestCase):
             # Non-loopback Tor proxy host
             ("profile-add", "--id", "b6", "--kind", "tor", "--label", "Bad",
              "--socks-host", "192.168.1.5", "--socks-port", "9050"),
+            # Non-wireless interface on wlan profile
+            ("profile-add", "--id", "b7", "--kind", "wlan", "--label", "Bad",
+             "--interface", "eth0"),
+            # Invalid gateway on wlan profile
+            ("profile-add", "--id", "b8", "--kind", "wlan", "--label", "Bad",
+             "--interface", "wlan1", "--gateway", "not-an-ip"),
         ]
         for args in bad_cases:
             with self.subTest(args=args):

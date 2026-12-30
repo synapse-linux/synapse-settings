@@ -150,8 +150,8 @@ def main() -> int:
         source_messages = active_messages(parsed["en_US"])
     except ValueError as error:
         fail(f"en_US: {error}")
-    if len(source_messages) != 254:
-        fail(f"en_US: expected 254 active messages, found {len(source_messages)}")
+    if len(source_messages) != 260:
+        fail(f"en_US: expected 260 active messages, found {len(source_messages)}")
     try:
         if extracted_source_keys(root) != set(source_messages):
             fail("en_US catalogue differs from current lupdate6 source extraction")

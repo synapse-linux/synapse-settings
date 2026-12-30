@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import threading
 import unittest
 
@@ -122,8 +123,11 @@ class FakeNetworkManager:
 
         self.wireless_enabled = True
         self.wireless_hw_enabled = True
+        self.dual_wlan_enabled = False
+        self.dual_wlan_state_file: Path | None = None
         self.scans = 0
         self.last_psk: str | None = None
+        self.last_activated_device: str | None = None
         self.active_conns = ["/org/freedesktop/NetworkManager/ActiveConnection/1"]
         self.active_map = {
             "/org/freedesktop/NetworkManager/ActiveConnection/1": "/org/freedesktop/NetworkManager/Settings/1",
@@ -131,8 +135,10 @@ class FakeNetworkManager:
         self.dev_state = {
             "/org/freedesktop/NetworkManager/Devices/1": 100,
             "/org/freedesktop/NetworkManager/Devices/2": 30,
+            "/org/freedesktop/NetworkManager/Devices/3": 30,
         }
         self.active_ap = "/"
+        self.active_ap_wlan1 = "/"
         self.profiles = {
             "/org/freedesktop/NetworkManager/Settings/1": {
                 "uuid": "11111111-1111-1111-1111-111111111111",
@@ -203,12 +209,15 @@ class FakeNetworkManager:
             self._reg(p, CONN_XML, self._conn_method, None)
         for p in ("/org/freedesktop/NetworkManager/ActiveConnection/1",
                   "/org/freedesktop/NetworkManager/ActiveConnection/2",
-                  "/org/freedesktop/NetworkManager/ActiveConnection/3"):
+                  "/org/freedesktop/NetworkManager/ActiveConnection/3",
+                  "/org/freedesktop/NetworkManager/ActiveConnection/4"):
             self._reg(p, ACTIVE_XML, None, self._active_get)
         for d in ("/org/freedesktop/NetworkManager/Devices/1",
-                  "/org/freedesktop/NetworkManager/Devices/2"):
+                  "/org/freedesktop/NetworkManager/Devices/2",
+                  "/org/freedesktop/NetworkManager/Devices/3"):
             self._reg(d, DEV_XML, self._dev_method, self._dev_get)
         self._reg("/org/freedesktop/NetworkManager/Devices/2", WIFI_XML, self._wifi_method, self._wifi_get)
+        self._reg("/org/freedesktop/NetworkManager/Devices/3", WIFI_XML, self._wifi_method, self._wifi_get)
         for ap in list(self.aps.keys()):
             self._reg(ap, AP_XML, None, self._ap_get)
         self._reg("/org/freedesktop/NetworkManager/IP4Config/1", IP4_XML, None, self._ip4_get)
@@ -230,23 +239,36 @@ class FakeNetworkManager:
 
     def _nm_method(self, _c, _s, _p, _i, method, params, inv):
         if method == "GetAllDevices":
-            inv.return_value(GLib.Variant("(ao)", ([
+            devs = [
                 "/org/freedesktop/NetworkManager/Devices/1",
                 "/org/freedesktop/NetworkManager/Devices/2",
-            ],)))
+            ]
+            if self.dual_wlan_enabled or (
+                self.dual_wlan_state_file is not None and self.dual_wlan_state_file.exists()
+            ):
+                devs.append("/org/freedesktop/NetworkManager/Devices/3")
+            inv.return_value(GLib.Variant("(ao)", (devs,)))
         elif method == "ActivateConnection":
-            cpath, _dev, _spec = params.unpack()
-            ac = "/org/freedesktop/NetworkManager/ActiveConnection/2"
+            cpath, dev_path, spec_obj = params.unpack()
+            self.last_activated_device = dev_path
+            ac = "/org/freedesktop/NetworkManager/ActiveConnection/4" if dev_path.endswith("/3") else "/org/freedesktop/NetworkManager/ActiveConnection/2"
             self.active_map[ac] = cpath
             if ac not in self.active_conns:
                 self.active_conns.append(ac)
+            if dev_path in self.dev_state:
+                self.dev_state[dev_path] = 100
+            if dev_path.endswith("/3") and spec_obj != "/":
+                self.active_ap_wlan1 = spec_obj
             inv.return_value(GLib.Variant("(o)", (ac,)))
         elif method == "AddAndActivateConnection":
             settings_dict, dev_path, ap_path = params.unpack()
             sec = settings_dict.get("802-11-wireless-security", {})
             self.last_psk = sec.get("psk")
             self.dev_state[dev_path] = 100
-            self.active_ap = ap_path
+            if dev_path.endswith("/3"):
+                self.active_ap_wlan1 = ap_path
+            else:
+                self.active_ap = ap_path
             new_c = "/org/freedesktop/NetworkManager/Settings/3"
             ac = "/org/freedesktop/NetworkManager/ActiveConnection/3"
             self.active_map[ac] = new_c
@@ -269,6 +291,10 @@ class FakeNetworkManager:
                     "autoconnect": GLib.Variant("b", prof["autoconnect"]),
                 }
             }
+            if "ssid" in prof:
+                out["802-11-wireless"] = {
+                    "ssid": GLib.Variant("ay", list(prof["ssid"])),
+                }
             inv.return_value(GLib.Variant("(a{sa{sv}})", (out,)))
         elif method == "Update":
             upd = params.unpack()[0].get("connection", {})
@@ -286,7 +312,8 @@ class FakeNetworkManager:
 
     def _dev_get(self, _c, _s, path, _i, prop):
         is_eth = path.endswith("/1")
-        if prop == "Interface": return GLib.Variant("s", "enp3s0" if is_eth else "wlan0")
+        is_wlan1 = path.endswith("/3")
+        if prop == "Interface": return GLib.Variant("s", "enp3s0" if is_eth else ("wlan1" if is_wlan1 else "wlan0"))
         if prop == "DeviceType": return GLib.Variant("u", 1 if is_eth else 2)
         if prop == "State": return GLib.Variant("u", self.dev_state[path])
         if prop == "ActiveConnection":
@@ -300,9 +327,9 @@ class FakeNetworkManager:
             self.dev_state[path] = 30
             inv.return_value(None)
 
-    def _wifi_get(self, _c, _s, _p, _i, prop):
+    def _wifi_get(self, _c, _s, path, _i, prop):
         if prop == "ActiveAccessPoint":
-            return GLib.Variant("o", self.active_ap)
+            return GLib.Variant("o", self.active_ap_wlan1 if path.endswith("/3") else self.active_ap)
         return None
 
     def _wifi_method(self, _c, _s, _p, _i, method, _params, inv):
@@ -328,10 +355,13 @@ class FakeNetworkManager:
 
 
 class SettingsNetworkTests(unittest.TestCase):
-    def run_net(self, *args: str, stdin_text: str | None = None) -> subprocess.CompletedProcess[str]:
+    def run_net(self, *args: str, stdin_text: str | None = None,
+                extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
         env = dict(os.environ)
         env["LC_ALL"] = "C"
         env["SYNAPSE_SETTINGS_TEST_NM_BUS"] = "session"
+        if extra_env:
+            env.update(extra_env)
         return subprocess.run(
             [str(SETTINGS_BIN), "network", *args],
             env=env,
@@ -446,6 +476,108 @@ class SettingsNetworkTests(unittest.TestCase):
                              "--ack", "synapse-settings/network/v1", "--format", "json")
         self.assertEqual(ok_dc.returncode, 0, ok_dc.stderr)
         self.assertEqual(next(d for d in json.loads(ok_dc.stdout)["devices"] if d["id"] == eth["id"])["state"], "disconnected")
+
+    def test_03_dual_wlan_toggle_and_simultaneous_wlan0_wlan1_activation(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="synapse-net-dual-")
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        sys_net = root / "sys_net"
+        for ifname in ("wlan0", "wlan1"):
+            phy_dir = sys_net / ifname / "phy80211"
+            phy_dir.mkdir(parents=True)
+            (phy_dir / "name").write_text("phy0\n", encoding="utf-8")
+        state_file = root / "dual-wlan.enabled"
+        helper_log = root / "helper.log"
+        helper_bin = root / "synapse-dual-wlan"
+        helper_bin.write_text(
+            f"#!/bin/sh\n"
+            f"printf '%s\\n' \"$1\" >> '{helper_log}'\n"
+            f"if [ \"$1\" = 'enable' ]; then touch '{state_file}'; else rm -f '{state_file}'; fi\n"
+            f"exit 0\n",
+            encoding="utf-8",
+        )
+        helper_bin.chmod(0o755)
+        extra = {
+            "SYNAPSE_SETTINGS_TEST_SYS_NET": str(sys_net),
+            "SYNAPSE_SETTINGS_TEST_DUAL_WLAN_STATE": str(state_file),
+            "SYNAPSE_SETTINGS_TEST_DUAL_WLAN_BIN": str(helper_bin),
+        }
+
+        nm = FakeNetworkManager()
+        nm.dual_wlan_state_file = state_file
+        nm.dev_state["/org/freedesktop/NetworkManager/Devices/2"] = 100
+        nm.active_ap = "/org/freedesktop/NetworkManager/AccessPoint/1"
+        nm.profiles["/org/freedesktop/NetworkManager/Settings/4"] = {
+            "uuid": "44444444-4444-4444-4444-444444444444",
+            "id": "SecondaryMesh",
+            "type": "802-11-wireless",
+            "ssid": b"SecondaryMesh",
+            "autoconnect": False,
+        }
+        nm.aps["/org/freedesktop/NetworkManager/AccessPoint/3"] = {
+            "ssid": b"SecondaryMesh",
+            "strength": 79,
+            "flags": 1,
+            "wpa": 0,
+            "rsn": 256,
+        }
+        nm.start()
+        self.addCleanup(nm.stop)
+
+        # Plan & apply dual-wlan-toggle enable
+        pl_dw = json.loads(self.run_net(
+            "plan", "--action", "dual-wlan-toggle", "--target", "dual-wlan",
+            "--value", "true", "--format", "json", extra_env=extra,
+        ).stdout)
+        self.assertEqual(pl_dw["status"], "planned")
+        ap_dw = self.run_net(
+            "apply", "--action", "dual-wlan-toggle", "--target", "dual-wlan",
+            "--value", "true", "--confirm", pl_dw["plan"]["planSha256"],
+            "--ack", "synapse-settings/network/v1", "--format", "json", extra_env=extra,
+        )
+        self.assertEqual(ap_dw.returncode, 0, ap_dw.stderr + ap_dw.stdout)
+        self.assertEqual(helper_log.read_text(encoding="utf-8").strip(), "enable")
+
+        st = json.loads(ap_dw.stdout)
+        self.assertEqual(st["dualWlan"]["wifiDeviceCount"], 2)
+        self.assertTrue(st["dualWlan"]["virtualStaActive"])
+        self.assertTrue(st["dualWlan"]["persisted"])
+
+        wlan0 = next(d for d in st["devices"] if d["interface"] == "wlan0")
+        wlan1 = next(d for d in st["devices"] if d["interface"] == "wlan1")
+        self.assertEqual(wlan0["role"], "primary")
+        self.assertEqual(wlan0["routeMetric"], 600)
+        self.assertFalse(wlan0["virtualSta"])
+        self.assertEqual(wlan0["activeSsid"], "SynapseLab5G")
+        self.assertEqual(wlan1["role"], "secondary")
+        self.assertEqual(wlan1["routeMetric"], 650)
+        self.assertTrue(wlan1["virtualSta"])
+
+        # Connect saved SecondaryMesh AP directly on wlan1 without secret prompt or dropping wlan0!
+        wlan1_ap = next(
+            a for a in st["wifiNetworks"]
+            if a["ssid"] == "SecondaryMesh" and a["interface"] == "wlan1"
+        )
+        pl_w1 = json.loads(self.run_net(
+            "plan", "--action", "connect-wifi", "--target", wlan1_ap["id"],
+            "--format", "json", extra_env=extra,
+        ).stdout)
+        self.assertFalse(pl_w1["plan"]["requiresSecret"])
+        ap_w1 = self.run_net(
+            "apply", "--action", "connect-wifi", "--target", wlan1_ap["id"],
+            "--confirm", pl_w1["plan"]["planSha256"],
+            "--ack", "synapse-settings/network/v1", "--format", "json", extra_env=extra,
+        )
+        self.assertEqual(ap_w1.returncode, 0, ap_w1.stderr + ap_w1.stdout)
+        st2 = json.loads(ap_w1.stdout)
+        self.assertEqual(st2["dualWlan"]["connectedWifiCount"], 2)
+        self.assertEqual(nm.last_activated_device, "/org/freedesktop/NetworkManager/Devices/3")
+        w0_after = next(d for d in st2["devices"] if d["interface"] == "wlan0")
+        w1_after = next(d for d in st2["devices"] if d["interface"] == "wlan1")
+        self.assertEqual(w0_after["state"], "activated")
+        self.assertEqual(w0_after["activeSsid"], "SynapseLab5G")
+        self.assertEqual(w1_after["state"], "activated")
+        self.assertEqual(w1_after["activeSsid"], "SecondaryMesh")
 
 
 if __name__ == "__main__":

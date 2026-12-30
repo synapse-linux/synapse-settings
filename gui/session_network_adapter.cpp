@@ -38,6 +38,20 @@ bool validSlug(const QString &s) {
   return true;
 }
 
+bool validWlanIface(const QString &s) {
+  if (!s.startsWith(QLatin1String("wl")) || s.size() > 32) return false;
+  return validSlug(s);
+}
+
+bool validLabel(const QString &s) {
+  if (s.isEmpty() || s.size() > 64) return false;
+  for (int i = 0; i < s.size(); ++i) {
+    const ushort u = s.at(i).unicode();
+    if (u < 0x20U || u == 0x7FU) return false;
+  }
+  return true;
+}
+
 } // namespace
 
 SynapseSessionNetworkAdapter::SynapseSessionNetworkAdapter(QObject *parent)
@@ -118,10 +132,39 @@ bool SynapseSessionNetworkAdapter::refresh() {
 
   vpnServices_ = discDoc.value(QStringLiteral("vpnServices")).toList();
   thunderboltInterfaces_ = discDoc.value(QStringLiteral("thunderboltInterfaces")).toList();
+  wlanInterfaces_ = discDoc.value(QStringLiteral("wlanInterfaces")).toList();
   torEndpoints_ = discDoc.value(QStringLiteral("torEndpoints")).toList();
   profiles_ = statusDoc.value(QStringLiteral("profiles")).toList();
   sessions_ = statusDoc.value(QStringLiteral("sessions")).toList();
   kernelEnforced_ = statusDoc.value(QStringLiteral("kernelEnforced")).toBool();
+  diagnostic_.clear();
+  emit changed();
+  return true;
+}
+
+bool SynapseSessionNetworkAdapter::addWlanProfile(const QString &id,
+                                                  const QString &label,
+                                                  const QString &interfaceName,
+                                                  const QString &gateway) {
+  if (!validSlug(id) || !validLabel(label) || !validWlanIface(interfaceName) ||
+      (!gateway.isEmpty() && !validSlug(gateway))) {
+    diagnostic_ = QStringLiteral("invalid-wlan-profile-arguments");
+    emit changed();
+    return false;
+  }
+  QStringList args = {QStringLiteral("network"), QStringLiteral("session"),
+                      QStringLiteral("profile-add"), QStringLiteral("--id"), id,
+                      QStringLiteral("--kind"), QStringLiteral("wlan"),
+                      QStringLiteral("--label"), label,
+                      QStringLiteral("--interface"), interfaceName};
+  if (!gateway.isEmpty()) args << QStringLiteral("--gateway") << gateway;
+  args << QStringLiteral("--format") << QStringLiteral("json");
+
+  QVariantMap doc;
+  int code = -1;
+  if (!runJson(args, &doc, &code) || code != 0) return false;
+  profiles_ = doc.value(QStringLiteral("profiles")).toList();
+  sessions_ = doc.value(QStringLiteral("sessions")).toList();
   diagnostic_.clear();
   emit changed();
   return true;

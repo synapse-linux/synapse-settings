@@ -18,6 +18,17 @@
     "schema": { "const": "synapse.settings.network/v1" },
     "operation": { "enum": ["status", "scan", "plan", "apply"] },
     "status": { "enum": ["ok", "planned", "applied", "unavailable", "rejected"] },
+    "dualWlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wifiDeviceCount", "connectedWifiCount", "virtualStaActive", "persisted"],
+      "properties": {
+        "wifiDeviceCount": { "type": "integer", "minimum": 0, "maximum": 64 },
+        "connectedWifiCount": { "type": "integer", "minimum": 0, "maximum": 64 },
+        "virtualStaActive": { "type": "boolean" },
+        "persisted": { "type": "boolean" }
+      }
+    },
     "manager": {
       "type": "object",
       "additionalProperties": false,
@@ -65,7 +76,12 @@
             "enum": ["activated", "connecting", "disconnected", "unavailable", "unmanaged", "other"]
           },
           "activeConnectionId": { "type": ["string", "null"] },
-          "ipv4": { "type": ["string", "null"], "maxLength": 64 }
+          "ipv4": { "type": ["string", "null"], "maxLength": 64 },
+          "phy": { "type": ["string", "null"], "maxLength": 32 },
+          "role": { "enum": ["primary", "secondary", null] },
+          "virtualSta": { "type": "boolean" },
+          "activeSsid": { "type": ["string", "null"], "maxLength": 64 },
+          "routeMetric": { "type": ["integer", "null"], "minimum": 0, "maximum": 65535 }
         }
       }
     },
@@ -82,7 +98,8 @@
           "strength": { "type": "integer", "minimum": 0, "maximum": 100 },
           "secured": { "type": "boolean" },
           "active": { "type": "boolean" },
-          "deviceId": { "type": "string", "pattern": "^dev-[0-9a-f]{12}$" }
+          "deviceId": { "type": "string", "pattern": "^dev-[0-9a-f]{12}$" },
+          "interface": { "type": "string", "minLength": 1, "maxLength": 32 }
         }
       }
     },
@@ -112,6 +129,7 @@
         "action": {
           "enum": [
             "wifi-toggle",
+            "dual-wlan-toggle",
             "connect-profile",
             "disconnect-device",
             "connect-wifi",
@@ -120,6 +138,7 @@
           ]
         },
         "targetId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "deviceId": { "type": ["string", "null"], "pattern": "^dev-[0-9a-f]{12}$" },
         "valueBool": { "type": ["boolean", "null"] },
         "requiresSecret": { "type": "boolean" },
         "planSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
